@@ -30,8 +30,6 @@
     ================================================================================
 */
 import { Stippling } from "./stippling.js";
-/** Stop after this many samples in a row that couldn't be added without removing as many others */
-const MAX_FAILURES = 1000;
 /**
  * Multi-class sampling with hard disks: samples keep their distance from those of
  * their own class, and also, to a lesser extent, from those of the other classes.
@@ -121,16 +119,10 @@ export class HardDiskSampling extends Stippling {
         const Ni = this.targetSamples(settings.totalSamples);
         const ni = new Array(numClasses).fill(0);
         const fillRate = new Array(numClasses).fill(0);
-        let mostSamples = 0;
-        let failures = 0;
+        // Making room for a sample in a light area can leave a hole in a dark one. When the image is full, stop doing it, and
+        // go on until it's full again, to fill the holes.
+        let makingRoom = true;
         do {
-            if (this.samples.length > mostSamples) {
-                mostSamples = this.samples.length;
-                failures = 0;
-            }
-            else {
-                failures++;
-            }
             // pick next sample class
             for (let i = 0; i < numClasses; ++i)
                 fillRate[i] = Ni[i] > 0 ? ni[i] / Ni[i] : Infinity;
@@ -141,39 +133,33 @@ export class HardDiskSampling extends Stippling {
             do {
                 s = { ...this.randomPosition(), c };
                 numAttempts++;
-                accepted = this.acceptSample(s);
+                accepted = !this.isTooClose(s);
             } while (!accepted && numAttempts < settings.retries);
             if (accepted) {
                 this.addSample(s);
                 ni[s.c]++;
             }
-            else {
-                if (this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c) > 0.1)
-                    continue; // the conflicting radius affects too many samples
-                const conflict = this.getConflictSamples(s);
-                if (this.removable(conflict, s, fillRate)) {
-                    for (const s_ of conflict) {
-                        this.removeSample(s_);
-                        ni[s_.c]--;
+            else if (makingRoom) {
+                const r = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
+                if (r <= 0.1) { // a larger radius affects too many samples
+                    // make room for the sample, if the ones in conflict are easier to place
+                    const conflict = this.getConflictSamples(s, (i) => this.grid.radius[i] < r && fillRate[this.grid.c[i]] >= fillRate[s.c]);
+                    if (conflict) {
+                        for (const i of conflict) {
+                            ni[this.grid.c[i]]--;
+                            this.grid.remove(i);
+                        }
+                        this.addSample(s);
+                        ni[s.c]++;
                     }
-                    this.addSample(s);
-                    ni[s.c]++;
                 }
             }
             this.onProgress();
-        } while (this.samples.length < settings.totalSamples && failures < MAX_FAILURES);
-    }
-    acceptSample(s) {
-        const sx = this.pixelX(s);
-        const sy = this.pixelY(s);
-        let radius = 0;
-        for (let c = 0; c < this.numClasses; ++c)
-            radius = Math.max(radius, this.minDistance(sx, sy, s.c, c));
-        return !this.someNearbySample(s.x, s.y, radius, (s_) => this.distance(s, s_) <= this.minDistance(sx, sy, s.c, s_.c));
-    }
-    /** Whether the samples in conflict with a new one can be removed to make room for it */
-    removable(conflict, s, fillRate) {
-        const r = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
-        return conflict.every((s_) => this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s_.c) < r && fillRate[s_.c] >= fillRate[s.c]);
+            if (this.isFull()) {
+                if (!makingRoom)
+                    break;
+                makingRoom = false;
+            }
+        } while (this.grid.numSamples < settings.totalSamples);
     }
 }

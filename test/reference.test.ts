@@ -35,10 +35,33 @@ function readSamples(name: string): Sample[] {
 	});
 }
 
+/**
+ * The samples in fixed_*.txt were recorded when runs ended sooner: the hard disk method after 1000 samples in a row that
+ * didn't increase the total, and the uniform one after trying as many samples as asked for. This ends them there again.
+ */
+function endingAsRecorded(Method: typeof HardDiskSampling | typeof Uniform) {
+	return class extends (Method as typeof HardDiskSampling) {
+		mostSamples = 0;
+		failures = 1;
+		tries = 0;
+		override isFull(): boolean {
+			if (Method === Uniform) return ++this.tries >= this.settings.totalSamples;
+			if (this.failures >= 1000) return true;
+			if (this.grid.numSamples > this.mostSamples) {
+				this.mostSamples = this.grid.numSamples;
+				this.failures = 0;
+			} else {
+				this.failures++;
+			}
+			return false;
+		}
+	};
+}
+
 function stipple(Method: typeof HardDiskSampling | typeof Uniform, image: string, basis: string,
 	totalSamples: number, spacing: number, cropRegion: Region | null = null) {
 	const settings = { imageResizingFactor: 1, totalSamples, spacing, retries: 30 };
-	const stippling = new Method(readPpm(image), COLOR_BASES[basis], settings, new Random(1234));
+	const stippling = new (endingAsRecorded(Method))(readPpm(image), COLOR_BASES[basis], settings, new Random(1234));
 	stippling.cropRegion = cropRegion;
 	stippling.startStippling();
 	return stippling;
@@ -70,6 +93,22 @@ test("Uniform sampling places the recorded samples: RGB, landscape image, crop r
 	const { samples } = stipple(Uniform, "landscape.ppm", "rgb", 600, 1.5, CROP);
 	assert.deepEqual(samples, readSamples("fixed_uniform_rgb_crop.txt"));
 });
+
+for (const Method of [HardDiskSampling, Uniform]) {
+	test(`${Method.name} stops when the image is full, even if a color doesn't fit anywhere`, () => {
+		const halfWhite = readPpm("portrait.ppm");
+		halfWhite.data.fill(255, halfWhite.data.length / 2);
+		const white = emptyBitmap(20, 30);
+		white.data.fill(255);
+		const settings = { imageResizingFactor: 1, totalSamples: 1e6, spacing: 4, retries: 30 };
+		for (const [image, cropRegion] of [[halfWhite, null], [halfWhite, CROP], [white, null]] as const) {
+			const stippling = new Method(image, COLOR_BASES.cmyk, settings, new Random(1234));
+			stippling.cropRegion = cropRegion;
+			stippling.startStippling();
+			assert.ok(stippling.samples.length < settings.totalSamples);
+		}
+	});
+}
 
 for (const basis of ["cmyk", "rgb"]) {
 	test(`Samples are drawn as recorded: ${basis}`, () => {

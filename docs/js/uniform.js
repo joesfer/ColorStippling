@@ -77,7 +77,6 @@ export class Uniform extends Stippling {
     }
     startStippling() {
         const { settings } = this;
-        let numSamples = 0;
         do {
             let numAttempts = 0;
             let accepted;
@@ -86,15 +85,11 @@ export class Uniform extends Stippling {
                 s = { ...this.randomPosition(), c: 0 };
                 s.c = this.pickSampleColor(this.pixelX(s), this.pixelY(s));
                 numAttempts++;
-                accepted = this.acceptSample(s);
+                accepted = !this.isTooClose(s);
             } while (!accepted && numAttempts < settings.retries);
             if (accepted)
                 this.addSample(s); // otherwise the sample is considered lost
             this.onProgress();
-        } while (++numSamples < settings.totalSamples);
-    }
-    acceptSample(s) {
-        const radius = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
-        return !this.someNearbySample(s.x, s.y, radius, () => true);
+        } while (this.grid.numSamples < settings.totalSamples && !this.isFull());
     }
 }

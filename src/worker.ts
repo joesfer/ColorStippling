@@ -8,7 +8,7 @@ import { createColorBasisThumbnails } from "./preview.ts";
 import { Random } from "./random.ts";
 import { Uniform } from "./uniform.ts";
 
-const UPDATE_MILLISECONDS = 100;
+const UPDATE_MILLISECONDS = 250;
 
 const post = (message: Response, transfer: Transferable[] = []) => self.postMessage(message, { transfer });
 
