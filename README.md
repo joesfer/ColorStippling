@@ -42,9 +42,15 @@ npm run build    # compiles src/ into docs/js/
 
 - Drag over the result to move it, drag with the right button to zoom, and double click to see the whole image again.
 - "Crop region", in "More settings", places dots only in the part of the image that you drag over.
-- The hard disk method keeps trying until it has placed all the samples. If they don't fit, which depends on the spacing and the colours, it runs until you press "Stop". You can save the result at any time.
+- The hard disk method ends when it has placed all the samples, or when no more fit, which depends on the spacing and the colours. You can stop it and save the result at any time.
 
 The page scales down pictures larger than 600 pixels when it opens them, then enlarges them by the "Resize" setting. The hard disk method stores the distances between every pair of colours for each pixel. To keep them within 512 MB, the page enlarges the picture less if it has to, which at the initial settings only happens with 12 colours.
+
+## Known issues
+
+- The hard disk method can take over 40 seconds to decide that no more dots fit, for instance with black ink only. By then they increase very slowly, so stopping it earlier makes little difference.
+- With inks, the hard disk method doesn't place black dots where the image is lighter than a 58% grey, so light areas lose detail with black ink only. The other inks reach up to white.
+- Dots with an even width in pixels are off centre. With a "Dot size" of 1 they are three pixels in the shape of an L.
 
 ## Embedding the page
 
