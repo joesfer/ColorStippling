@@ -107,6 +107,6 @@ export class Uniform extends Stippling {
 
 	private acceptSample(s: Sample): boolean {
 		const radius = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
-		return this.nearbySamples(s.x, s.y, radius).length === 0;
+		return !this.someNearbySample(s.x, s.y, radius, () => true);
 	}
 }

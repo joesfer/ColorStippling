@@ -14,7 +14,7 @@ import type { Region, Sample } from "./stippling.ts";
 
 const MAX_IMAGE_SIZE = 600; // larger pictures are scaled down
 const MAX_DISTANCES = 2 ** 26; // distances between classes to keep in memory for the whole image, 8 bytes each
-const SAMPLE_PICTURE = "self-portrait.jpg";
+const SAMPLE_PICTURE = "madonna.jpg";
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const numberInput = (id: string) => element<HTMLInputElement>(id);

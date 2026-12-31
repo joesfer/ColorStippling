@@ -70,21 +70,20 @@ export class Stippling {
     pixelY(s) {
         return Math.trunc(s.y * this.imageHeight);
     }
-    /** The cells of the grid within a distance from a point, each with its samples */
+    /** The part of the grid within a distance from a point: its first and last columns and rows */
     cellsWithin(x, y, radius) {
-        const cells = [];
         const cellWidth = 1.0 / HASH_CELLS;
         const cellHeight = (this.imageHeight / this.imageWidth) / HASH_CELLS;
         const cellSpanX = Math.ceil(radius / cellWidth);
         const cellSpanY = Math.ceil(radius / cellHeight);
         const hashX = Math.trunc(x * HASH_CELLS);
         const hashY = Math.trunc(y * HASH_CELLS);
-        for (let j = Math.max(0, hashY - cellSpanY); j <= Math.min(HASH_CELLS - 1, hashY + cellSpanY); ++j) {
-            for (let i = Math.max(0, hashX - cellSpanX); i <= Math.min(HASH_CELLS - 1, hashX + cellSpanX); ++i) {
-                cells.push(this.sampleHash[j * HASH_CELLS + i]);
-            }
-        }
-        return cells;
+        return {
+            left: Math.max(0, hashX - cellSpanX),
+            right: Math.min(HASH_CELLS - 1, hashX + cellSpanX),
+            top: Math.max(0, hashY - cellSpanY),
+            bottom: Math.min(HASH_CELLS - 1, hashY + cellSpanY),
+        };
     }
     /** Random position for a new sample */
     randomPosition() {
@@ -114,15 +113,22 @@ export class Stippling {
         const cell = this.hashCell(s);
         cell.splice(cell.indexOf(s), 1);
     }
-    nearbySamples(x, y, radius) {
-        const nearby = [];
-        for (const cell of this.cellsWithin(x, y, radius)) {
-            for (const s of cell) {
-                if (this.distance({ x, y }, s) <= radius)
-                    nearby.push(s);
+    /**
+     * Whether any of the samples within a radius meets a condition. It stops at the first one, which matters where the
+     * radius is infinite because the image has none of the color: every sample is within it.
+     */
+    someNearbySample(x, y, radius, condition) {
+        const point = { x, y };
+        const { left, right, top, bottom } = this.cellsWithin(x, y, radius);
+        for (let j = top; j <= bottom; ++j) {
+            for (let i = left; i <= right; ++i) {
+                for (const s of this.sampleHash[j * HASH_CELLS + i]) {
+                    if (this.distance(point, s) <= radius && condition(s))
+                        return true;
+                }
             }
         }
-        return nearby;
+        return false;
     }
     /** The samples that are too close to a new one */
     getConflictSamples(s) {
@@ -132,12 +138,15 @@ export class Stippling {
         let radius = 0;
         for (let c = 0; c < this.numClasses; ++c)
             radius = Math.max(radius, this.minDistance(sx, sy, s.c, c));
-        for (const cell of this.cellsWithin(s.x, s.y, radius)) {
-            for (const s_ of cell) {
-                const radiusS = this.minDistance(sx, sy, s.c, s_.c);
-                const radiusS_ = this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s.c);
-                if (this.distance(s, s_) <= (radiusS + radiusS_) * 0.5)
-                    conflict.push(s_);
+        const { left, right, top, bottom } = this.cellsWithin(s.x, s.y, radius);
+        for (let j = top; j <= bottom; ++j) {
+            for (let i = left; i <= right; ++i) {
+                for (const s_ of this.sampleHash[j * HASH_CELLS + i]) {
+                    const radiusS = this.minDistance(sx, sy, s.c, s_.c);
+                    const radiusS_ = this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s.c);
+                    if (this.distance(s, s_) <= (radiusS + radiusS_) * 0.5)
+                        conflict.push(s_);
+                }
             }
         }
         return conflict;
