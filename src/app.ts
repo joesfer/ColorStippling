@@ -203,7 +203,7 @@ function drawResult(size: number, window: Region, previewClass: number | null): 
 	const scale = size / Math.max(source.width, source.height);
 	const width = Math.max(1, Math.trunc(source.width * scale));
 	const image = new ImageData(width, Math.max(1, Math.trunc(source.height * scale)));
-	const dotSizeMultiplier = dotSize.valueAsNumber;
+	const dotSizeMultiplier = dotSize.valueAsNumber * scale;
 	drawSamples(samples, COLOR_BASES[basis], image, { dotSizeMultiplier, previewWindow: window, previewClass });
 	return image;
 }
