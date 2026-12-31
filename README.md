@@ -52,7 +52,7 @@ These URL parameters choose what the page opens with:
 
 - `?method=harddisk` or `?method=uniform`
 - `?basis=cmyk` or `black` for inks, and `rgb`, `rgbw`, `multi` (12 colours) or `white` for lights
-- `?spacing=1.5`, the distance between dots
+- `?spacing=0.6`, the distance between dots
 
 "Save PNG" and "Save XML" download files, which a sandboxed iframe blocks unless its `sandbox` attribute includes `allow-downloads`:
 
@@ -65,4 +65,4 @@ These URL parameters choose what the page opens with:
 
 [LGPL-3.0](LICENSE.txt). Copyright (c) 2013, Jose Esteve. Some files in `src/` carry a BSD license notice of their own.
 
-The example picture, `docs/self-portrait.jpg`, is a [self-portrait](https://www.nga.gov/artworks/106382-self-portrait) by Vincent van Gogh (1889), from the National Gallery of Art, Washington (Collection of Mr. and Mrs. John Hay Whitney). It is in the public domain (CC0).
+The example picture, `docs/madonna.jpg`, is cropped and adjusted from [The Small Cowper Madonna](https://www.nga.gov/artworks/1196-small-cowper-madonna) by Raphael (c. 1505), from the National Gallery of Art, Washington (Widener Collection). It is in the public domain (CC0).
