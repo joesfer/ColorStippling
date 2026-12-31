@@ -2,6 +2,8 @@
 
 Turns images into dots of a few pure colours, which mix in the eye to give the colours of the image. The dots are spread as blue noise: evenly, without visible patterns, and closer together where the image has more of their colour. It runs in the browser: **[live demo](https://joesfer.github.io/ColorStippling/)**.
 
+This branch places exactly the same dots as the original program from 2013, flaws included, and the `master` branch, which the live demo runs, has the corrected method.
+
 There are two methods to compare:
 
 - **Hard disk** keeps the dots evenly spread both within each colour and across all of them. To make room for a new dot, it can remove others. It is the method in "Multi-Class Blue Noise Sampling", by Li-Yi Wei (SIGGRAPH 2010).
