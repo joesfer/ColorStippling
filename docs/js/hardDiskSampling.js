@@ -137,6 +137,6 @@ export class HardDiskSampling extends Stippling {
                 }
             }
             this.onProgress();
-        } while (this.grid.numSamples < settings.totalSamples);
+        } while (this.grid.numSamples < settings.totalSamples && !this.isFull());
     }
 }

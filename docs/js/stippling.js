@@ -35,6 +35,13 @@ const HASH_CELLS = 100;
 /** The samples are kept in smaller cells, which these many times fit across a cell. It has to be a power of two. */
 const SUBDIVISIONS = 4;
 /**
+ * The image is full when trying this many samples more... The number has to be large because it doesn't grow steadily:
+ * the hard disk method sometimes removes many samples at once, to make room for one in a lighter area.
+ */
+const FULL_TRIES = 100000;
+/** ...increases the number of samples by less than this part of it */
+const FULL_INCREASE = 0.04;
+/**
  * Base class from which the stippling methods derive.
  * It wraps common functionality.
  */
@@ -54,6 +61,9 @@ export class Stippling {
      * one too, above all in light areas, where a single dot rules out a large space.
      */
     lastInTheWay;
+    /** For isFull(): the samples tried since the last time it counted them, and how many there were then */
+    numTries = 0;
+    numSamplesBefore = 0;
     /** @param source The image to stipple, already enlarged by settings.imageResizingFactor */
     constructor(source, basis, settings, random) {
         this.imageWidth = source.width;
@@ -91,6 +101,15 @@ export class Stippling {
     }
     addSample(s) {
         this.grid.add(s, this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c));
+    }
+    /** Whether to stop because hardly any more samples fit. To be called once for each new sample, placed or not. */
+    isFull() {
+        if (++this.numTries < FULL_TRIES)
+            return false;
+        const increase = this.grid.numSamples - this.numSamplesBefore;
+        this.numTries = 0;
+        this.numSamplesBefore = this.grid.numSamples;
+        return increase <= this.grid.numSamples * FULL_INCREASE;
     }
     /**
      * Whether there is a sample too close to a new one, which only takes into account the distances at the new one.

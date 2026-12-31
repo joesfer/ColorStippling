@@ -87,7 +87,6 @@ export class Uniform extends Stippling {
 
 	override startStippling(): void {
 		const { settings } = this;
-		let numSamples = 0;
 		do {
 			let numAttempts = 0;
 			let s: Sample;
@@ -100,6 +99,6 @@ export class Uniform extends Stippling {
 			if (numAttempts < settings.retries) this.addSample(s); // otherwise the sample is considered lost
 
 			this.onProgress();
-		} while (numSamples++ < settings.totalSamples);
+		} while (this.grid.numSamples <= settings.totalSamples && !this.isFull()); // one more than asked for, like the original code
 	}
 }

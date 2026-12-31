@@ -71,6 +71,22 @@ test("Uniform sampling places the recorded samples: RGB, landscape image, crop r
 	assert.deepEqual(samples, readSamples("uniform_rgb_crop.txt"));
 });
 
+for (const Method of [HardDiskSampling, Uniform]) {
+	test(`${Method.name} stops when the image is full, even if a color doesn't fit anywhere`, () => {
+		const halfWhite = readPpm("portrait.ppm");
+		halfWhite.data.fill(255, halfWhite.data.length / 2);
+		const white = emptyBitmap(20, 30);
+		white.data.fill(255);
+		const settings = { imageResizingFactor: 1, totalSamples: 1e6, spacing: 4, retries: 30 };
+		for (const [image, cropRegion] of [[halfWhite, null], [halfWhite, CROP], [white, null]] as const) {
+			const stippling = new Method(image, COLOR_BASES.cmyk, settings, new Random(1234));
+			stippling.cropRegion = cropRegion;
+			stippling.startStippling();
+			assert.ok(stippling.samples.length < settings.totalSamples);
+		}
+	});
+}
+
 for (const basis of ["cmyk", "rgb"]) {
 	test(`Samples are drawn as recorded: ${basis}`, () => {
 		const samples = readSamples(`harddisk_${basis}.txt`);

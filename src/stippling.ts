@@ -54,9 +54,9 @@ export interface StipplingSettings {
 	 * may need a larger output canvas to represent the same perceived color density.
 	 */
 	imageResizingFactor: number;
-	/** Total number of stippling samples to place */
+	/** Number of stippling samples to place. There will be fewer if the image fills up before. */
 	totalSamples: number;
-	/** Distance between samples */
+	/** Distance between samples, in pixels of the image, where it has the most of their color */
 	spacing: number;
 	/** Number of attempts for random placing of each new sample before we give up and force it by removing existing samples */
 	retries: number;
@@ -84,6 +84,14 @@ const HASH_CELLS = 100;
 const SUBDIVISIONS = 4;
 
 /**
+ * The image is full when trying this many samples more... The number has to be large because it doesn't grow steadily:
+ * the hard disk method sometimes removes many samples at once, to make room for one in a lighter area.
+ */
+const FULL_TRIES = 100000;
+/** ...increases the number of samples by less than this part of it */
+const FULL_INCREASE = 0.04;
+
+/**
  * Base class from which the stippling methods derive.
  * It wraps common functionality.
  */
@@ -105,6 +113,9 @@ export abstract class Stippling {
 	 * one too, above all in light areas, where a single dot rules out a large space.
 	 */
 	private lastInTheWay: Int32Array;
+	/** For isFull(): the samples tried since the last time it counted them, and how many there were then */
+	private numTries = 0;
+	private numSamplesBefore = 0;
 
 	/** @param source The image to stipple, already enlarged by settings.imageResizingFactor */
 	constructor(source: Bitmap, basis: ColorBasis, settings: StipplingSettings, random: Random) {
@@ -153,6 +164,15 @@ export abstract class Stippling {
 
 	protected addSample(s: Sample): void {
 		this.grid.add(s, this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c));
+	}
+
+	/** Whether to stop because hardly any more samples fit. To be called once for each new sample, placed or not. */
+	protected isFull(): boolean {
+		if (++this.numTries < FULL_TRIES) return false;
+		const increase = this.grid.numSamples - this.numSamplesBefore;
+		this.numTries = 0;
+		this.numSamplesBefore = this.grid.numSamples;
+		return increase <= this.grid.numSamples * FULL_INCREASE;
 	}
 
 	/**
