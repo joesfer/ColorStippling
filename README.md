@@ -29,7 +29,8 @@ npm run build    # compiles src/ into docs/js/
 
 | File in `src/` | |
 |---|---|
-| `stippling.ts` | What both methods share: the samples, and finding those near a point |
+| `stippling.ts` | What both methods share: finding the samples near a new one, and telling when the image is full |
+| `sampleGrid.ts` | The samples, in a grid that finds the ones in an area quickly |
 | `hardDiskSampling.ts` | Hard disk method |
 | `uniform.ts` | Uniform method |
 | `colorBases.ts` | The sets of colours to choose from |
@@ -42,9 +43,13 @@ npm run build    # compiles src/ into docs/js/
 
 - Drag over the result to move it, drag with the right button to zoom, and double click to see the whole image again.
 - "Crop region", in "More settings", places dots only in the part of the image that you drag over.
-- The hard disk method keeps trying until it has placed all the samples. If they don't fit, which depends on the spacing and the colours, it runs until you press "Stop". You can save the result at any time.
+- It ends when the image is full, or when it has placed the number of dots in "Samples". You can stop it and save the result at any time.
 
-The page scales down pictures larger than 600 pixels when it opens them, then enlarges them by the "Resize" setting. The hard disk method stores the distances between every pair of colours for each pixel. To keep them within 512 MB, the page enlarges the picture less if it has to, which at the initial settings only happens with 12 colours.
+The dots don't appear evenly: light areas fill up first and dark ones last, or the other way around with lights. A run that ends before the image is full has grey shadows and pale colours. The last dots take the longest, because they are placed at random and there is hardly any space left. So the image counts as full when 100,000 tries increase the number of dots by less than 8%. The hard disk method then stops removing dots, and goes on until the image is full again, to fill the holes they left.
+
+"Spacing" and "Dot size" are measured in pixels of the image, once scaled so that its longest side has the pixels in "Image size". The size of the result in the page, or in the PNG file, doesn't change how it looks. For finer detail, lower "Spacing" and "Dot size" together, which takes more dots and more time. At the same spacing the uniform method fits many more dots than the hard disk one, so each starts with a different spacing, chosen to fill the image with a similar number.
+
+The hard disk method stores the distances between every pair of colours for each pixel. To keep them within 512 MB, the page makes the image smaller if it has to, which at the initial settings only happens with 12 colours.
 
 ## Embedding the page
 
@@ -52,7 +57,7 @@ These URL parameters choose what the page opens with:
 
 - `?method=harddisk` or `?method=uniform`
 - `?basis=cmyk` or `black` for inks, and `rgb`, `rgbw`, `multi` (12 colours) or `white` for lights
-- `?spacing=0.6`, the distance between dots
+- `?spacing=0.6`, the distance between dots. By default it is 0.6 with the hard disk method and 1 with the uniform one
 
 "Save PNG" and "Save XML" download files, which a sandboxed iframe blocks unless its `sandbox` attribute includes `allow-downloads`:
 

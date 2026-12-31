@@ -6,7 +6,7 @@ import { HardDiskSampling } from "./hardDiskSampling.js";
 import { createColorBasisThumbnails } from "./preview.js";
 import { Random } from "./random.js";
 import { Uniform } from "./uniform.js";
-const UPDATE_MILLISECONDS = 100;
+const UPDATE_MILLISECONDS = 250;
 const post = (message, transfer = []) => self.postMessage(message, { transfer });
 self.onmessage = ({ data }) => {
     try {
