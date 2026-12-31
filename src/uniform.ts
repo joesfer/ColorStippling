@@ -102,7 +102,7 @@ export class Uniform extends Stippling {
 			if (accepted) this.addSample(s); // otherwise the sample is considered lost
 
 			this.onProgress();
-		} while (numSamples++ < settings.totalSamples);
+		} while (++numSamples < settings.totalSamples);
 	}
 
 	private acceptSample(s: Sample): boolean {
