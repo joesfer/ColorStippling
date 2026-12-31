@@ -45,8 +45,10 @@ const SUBDIVISIONS = 4;
  * the hard disk method sometimes removes many samples at once, to make room for one in a lighter area.
  */
 const FULL_TRIES = 100000;
-/** ...increases the number of samples by less than this part of it */
+/** ...increases the number of samples by less than this part of it... */
 const FULL_INCREASE = 0.1;
+/** ...and by less than this part of the tries. Otherwise, with over a million samples it would always look full. */
+const FULL_ACCEPTANCE = 0.6;
 /**
  * Base class from which the stippling methods derive.
  * It wraps common functionality.
@@ -128,7 +130,7 @@ export class Stippling {
         const increase = this.grid.numSamples - this.numSamplesBefore;
         this.numTries = 0;
         this.numSamplesBefore = this.grid.numSamples;
-        return increase <= this.grid.numSamples * FULL_INCREASE;
+        return increase <= this.grid.numSamples * FULL_INCREASE && increase < FULL_TRIES * FULL_ACCEPTANCE;
     }
     /** The part of the grid within a distance from a point, in image widths */
     cellsWithin({ x, y }, radius) {
