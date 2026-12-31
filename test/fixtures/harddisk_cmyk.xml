@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<StipplingSerializedData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <additiveBlending>false</additiveBlending>
+  <samples>
+    <Sample_t>
+      <x>0.3931920293873139</x>
+      <y>0.89946737533876087</y>
+      <c>0</c>
+    </Sample_t>
+    <Sample_t>
+      <x>0.33807991890147326</x>
+      <y>0.9452073094692115</y>
+      <c>1</c>
+    </Sample_t>
+    <Sample_t>
+      <x>0.64417377764553474</x>
+      <y>0.31868940052049671</y>
+      <c>2</c>
+    </Sample_t>
+  </samples>
+  <settings>
+    <dotSizeMultiplier>1.5</dotSizeMultiplier>
+    <SourceFile>portrait.ppm</SourceFile>
+    <ImageResizingFactor>1</ImageResizingFactor>
+    <TotalSamples>2000</TotalSamples>
+    <Spacing>2.4</Spacing>
+    <Retries>30</Retries>
+    <OutputImageFile />
+    <OutputDataFile />
+    <UpdateFrequency>500</UpdateFrequency>
+  </settings>
+  <ColorBasis>Cyan</ColorBasis>
+  <ColorBasis>Magenta</ColorBasis>
+  <ColorBasis>Yellow</ColorBasis>
+  <ColorBasis>Black</ColorBasis>
+</StipplingSerializedData>

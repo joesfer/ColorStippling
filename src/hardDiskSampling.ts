@@ -1,0 +1,176 @@
+/*
+	================================================================================
+	Copyright (c) 2013, Jose Esteve. http://www.joesfer.com
+	All rights reserved.
+
+	Redistribution and use in source and binary forms, with or without modification,
+	are permitted provided that the following conditions are met:
+
+	* Redistributions of source code must retain the above copyright notice, this
+	  list of conditions and the following disclaimer.
+
+	* Redistributions in binary form must reproduce the above copyright notice,
+	  this list of conditions and the following disclaimer in the documentation
+	  and/or other materials provided with the distribution.
+
+	* Neither the name of the organization nor the names of its contributors may
+	  be used to endorse or promote products derived from this software without
+	  specific prior written permission.
+
+	THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+	ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+	WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+	DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+	ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+	(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+	LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+	ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+	(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+	SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+	================================================================================
+*/
+
+import type { Bitmap } from "./bitmap.ts";
+import type { Random } from "./random.ts";
+import { Stippling, type ColorBasis, type Sample, type StipplingSettings } from "./stippling.ts";
+
+/**
+ * Multi-class sampling with hard disks: samples keep their distance from those of
+ * their own class, and also, to a lesser extent, from those of the other classes.
+ *
+ * "Multi-Class Blue Noise Sampling", Li-Yi Wei, SIGGRAPH 2010
+ */
+export class HardDiskSampling extends Stippling {
+	/** Distance between classes i and j at pixel x, y. See minDistance() for the order of the elements. */
+	private r: Float64Array;
+
+	constructor(source: Bitmap, basis: ColorBasis, settings: StipplingSettings, random: Random) {
+		super(source, basis, settings, random);
+
+		const { imageWidth, imageHeight, numClasses } = this;
+		this.r = new Float64Array(imageWidth * imageHeight * numClasses * numClasses);
+		const rDiag: number[] = new Array(numClasses).fill(0);
+		const pixelSize = 1.0 / imageWidth;
+
+		for (let y = 0; y < imageHeight; ++y) {
+			for (let x = 0; x < imageWidth; ++x) {
+				const p = (y * imageWidth + x) * 4;
+				const colR = source.data[p] / 255;
+				const colG = source.data[p + 1] / 255;
+				const colB = source.data[p + 2] / 255;
+				for (let c = 0; c < numClasses; ++c) {
+					const color = basis.colors[c];
+					let component;
+					if (basis.additiveBlending) {
+						const dR = (color.r / 255) * colR;
+						const dG = (color.g / 255) * colG;
+						const dB = (color.b / 255) * colB;
+						component = 1.0 / Math.max(Number.MIN_VALUE, Math.sqrt(dR * dR + dG * dG + dB * dB));
+					} else {
+						const dR = (1.0 - color.r / 255) * colR;
+						const dG = (1.0 - color.g / 255) * colG;
+						const dB = (1.0 - color.b / 255) * colB;
+						const dist = Math.sqrt(dR * dR + dG * dG + dB * dB);
+						component = 1.0 / Math.max(Number.MIN_VALUE, 1.0 - dist);
+					}
+					rDiag[c] = component * pixelSize * settings.spacing;
+				}
+				this.buildRMatrix(rDiag, x, y);
+			}
+		}
+	}
+
+	/** Work out the distances between all classes at a pixel from rDiag, the distances within each class */
+	private buildRMatrix(rDiag: number[], x: number, y: number): void {
+		const n = this.numClasses;
+		const start = (y * this.imageWidth + x) * n * n;
+		for (let i = 0; i < n; ++i) this.r[start + i * n + i] = rDiag[i];
+
+		// Sort the classes into priority groups with decreasing r. A group is the classes with the same r.
+		const sorted = rDiag.map((_, i) => i).sort((i, j) => (rDiag[i] === rDiag[j] ? i - j : rDiag[j] - rDiag[i]));
+
+		let D = 0;
+		for (let groupStart = 0, groupEnd = 0; groupStart < n; groupStart = groupEnd) {
+			while (groupEnd < n && rDiag[sorted[groupEnd]] === rDiag[sorted[groupStart]]) {
+				const c_i = sorted[groupEnd++];
+				D += 1.0 / (rDiag[c_i] * rDiag[c_i]);
+			}
+			// the distance from this group to itself and to the groups before it
+			for (let k = groupStart; k < groupEnd; ++k) {
+				for (let l = 0; l < k; ++l) {
+					const c_i = sorted[k];
+					const c_j = sorted[l];
+					this.r[start + c_i * n + c_j] = this.r[start + c_j * n + c_i] = 1.0 / Math.sqrt(D);
+				}
+			}
+		}
+	}
+
+	override minDistance(x: number, y: number, classi: number, classj: number): number {
+		return this.r[((y * this.imageWidth + x) * this.numClasses + classi) * this.numClasses + classj];
+	}
+
+	override startStippling(): void {
+		const { numClasses, settings } = this;
+		// target num samples per class
+		const Ni: number[] = new Array(numClasses).fill(Math.trunc(settings.totalSamples / numClasses));
+		const ni: number[] = new Array(numClasses).fill(0);
+		const fillRate: number[] = new Array(numClasses).fill(0);
+
+		do {
+			// pick next sample class
+			for (let i = 0; i < numClasses; ++i) fillRate[i] = ni[i] / Ni[i];
+			const c = fillRate.indexOf(Math.min(...fillRate));
+
+			let numAttempts = 0;
+			let s: Sample;
+			do {
+				s = { ...this.randomPosition(), c };
+				numAttempts++;
+			} while (numAttempts < settings.retries && !this.acceptSample(s));
+
+			if (numAttempts < settings.retries) {
+				this.addSample(s);
+				ni[s.c]++;
+			} else {
+				if (this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c) > 0.1) continue; // the conflicting radius affects too many samples
+
+				const conflict = this.getConflictSamples(s);
+				if (this.removable(conflict, s, fillRate)) {
+					for (const s_ of conflict) {
+						this.removeSample(s_);
+						ni[s_.c]--;
+					}
+					this.addSample(s);
+					ni[s.c]++;
+				}
+			}
+
+			this.onProgress();
+		} while (this.samples.length < settings.totalSamples);
+	}
+
+	private acceptSample(s: Sample): boolean {
+		const sx = this.pixelX(s);
+		const sy = this.pixelY(s);
+		let radius = 0;
+		for (let c = 0; c < this.numClasses; ++c) radius = Math.max(radius, this.minDistance(sx, sy, s.c, c));
+
+		for (const s_ of this.nearbySamples(s.x, s.y, radius)) {
+			const dx = s_.x - s.x;
+			const dy = s_.y - s.y;
+			const d = Math.sqrt(dx * dx + dy * dy);
+			if (d <= this.minDistance(sx, sy, s.c, s_.c)) return false;
+		}
+		return true;
+	}
+
+	/** Whether the samples in conflict with a new one can be removed to make room for it */
+	private removable(conflict: Sample[], s: Sample, fillRate: number[]): boolean {
+		const r = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
+		return conflict.every(
+			(s_) =>
+				this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s_.c) < r && fillRate[s_.c] >= fillRate[s.c],
+		);
+	}
+}

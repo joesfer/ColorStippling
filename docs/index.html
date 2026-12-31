@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Color Stippling</title>
+	<link rel="stylesheet" href="style.css">
+	<script type="module" src="js/app.js"></script>
+</head>
+<body>
+	<main>
+		<form id="stipplingForm">
+			<fieldset>
+				<legend>Method</legend>
+				<label><input type="radio" name="method" value="harddisk" checked> Hard disk</label>
+				<label><input type="radio" name="method" value="uniform"> Uniform</label>
+			</fieldset>
+			<label>Colours
+				<select id="basis">
+					<option value="cmyk">Inks: C M Y K</option>
+					<option value="black">Inks: black</option>
+					<option value="rgb">Lights: R G B</option>
+					<option value="rgbw">Lights: R G B, white</option>
+					<option value="multi">Lights: 12 colours</option>
+					<option value="white">Lights: white</option>
+				</select>
+			</label>
+			<label>Spacing <input type="number" id="spacing" min="0.1" step="any" value="1.5" required></label>
+			<div class="buttons">
+				<button type="button" id="browseSource">Open image…</button>
+				<button type="submit" id="go" class="primary">Go!</button>
+				<button type="button" id="savePng" disabled>Save PNG</button>
+				<button type="button" id="saveXml" disabled>Save XML</button>
+			</div>
+			<details>
+				<summary>More settings</summary>
+				<div class="settings">
+					<label>Show <select id="previewColor" title="Show the dots of a single colour"></select></label>
+					<label>Dot size <input type="number" id="dotSize" min="0.5" max="50" step="any" value="1.5" required></label>
+					<label title="Drag over the result to place dots only in that region"><input type="checkbox" id="crop"> Crop region</label>
+					<label>Samples <input type="number" id="totalSamples" min="12" max="10000000" value="45000" required></label>
+					<label title="Attempts to place each dot before making room for it by removing others">Retries <input type="number" id="retries" min="1" value="30" required></label>
+					<label title="Enlarges the image before placing the dots">Resize <input type="number" id="resize" min="0.1" max="4" step="any" value="1.5" required></label>
+					<label title="Pixels along the longest side">PNG size <input type="number" id="pngSize" min="16" max="8192" value="900" required></label>
+				</div>
+			</details>
+		</form>
+		<p id="status" role="status"></p>
+		<div class="images">
+			<div id="input">
+				<canvas id="source" aria-label="Source image"></canvas>
+				<div id="thumbnails"></div>
+			</div>
+			<div id="resultFrame"><canvas id="result" aria-label="Stippled image" title="Drag to move, drag with the right button to zoom, and double click to see the whole image"></canvas></div>
+		</div>
+	</main>
+
+	<input type="file" id="sourceFile" accept="image/*" hidden>
+</body>
+</html>
