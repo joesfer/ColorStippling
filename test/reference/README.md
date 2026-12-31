@@ -24,3 +24,7 @@ $run landscape.ppm uniform rgb 600 1.5 0.2,0.1,0.5,0.6 uniform_rgb_crop
 ```
 
 Each run writes the samples as text, two drawings of them, the input converted to the color basis, and an XML file with the first three samples. Only the files that the tests read are kept.
+
+## Fixed bugs
+
+This branch fixes bugs that the C# code has, so it no longer places the same samples. The tests compare them with the `fixed_*.txt` files, which were recorded from the TypeScript code and updated with each fix. The rest are still compared with the C# code.

@@ -48,27 +48,27 @@ const CROP: Region = { x: 0.2, y: 0.1, width: 0.5, height: 0.6 };
 
 test("Hard disk sampling places the recorded samples: CMYK, portrait image", () => {
 	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", 2000, 2.4);
-	assert.deepEqual(samples, readSamples("harddisk_cmyk.txt"));
+	assert.deepEqual(samples, readSamples("fixed_harddisk_cmyk.txt"));
 });
 
 test("Hard disk sampling places the recorded samples: RGB, landscape image", () => {
 	const { samples } = stipple(HardDiskSampling, "landscape.ppm", "rgb", 900, 2.2);
-	assert.deepEqual(samples, readSamples("harddisk_rgb.txt"));
+	assert.deepEqual(samples, readSamples("fixed_harddisk_rgb.txt"));
 });
 
 test("Hard disk sampling places the recorded samples: crop region", () => {
 	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", 700, 2, CROP);
-	assert.deepEqual(samples, readSamples("harddisk_crop.txt"));
+	assert.deepEqual(samples, readSamples("fixed_harddisk_crop.txt"));
 });
 
 test("Uniform sampling places the recorded samples: CMYK, portrait image", () => {
 	const { samples } = stipple(Uniform, "portrait.ppm", "cmyk", 2500, 1.5);
-	assert.deepEqual(samples, readSamples("uniform_cmyk.txt"));
+	assert.deepEqual(samples, readSamples("fixed_uniform_cmyk.txt"));
 });
 
 test("Uniform sampling places the recorded samples: RGB, landscape image, crop region", () => {
 	const { samples } = stipple(Uniform, "landscape.ppm", "rgb", 600, 1.5, CROP);
-	assert.deepEqual(samples, readSamples("uniform_rgb_crop.txt"));
+	assert.deepEqual(samples, readSamples("fixed_uniform_rgb_crop.txt"));
 });
 
 for (const basis of ["cmyk", "rgb"]) {

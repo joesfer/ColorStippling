@@ -99,8 +99,8 @@ export class Stippling {
         const hashX = Math.trunc(x * HASH_CELLS);
         const hashY = Math.trunc(y * HASH_CELLS);
         const radius2 = radius * radius;
-        for (let j = Math.max(0, hashY - cellSpan); j <= Math.min(HASH_CELLS - 1, hashY + cellSize); ++j) {
-            for (let i = Math.max(0, hashX - cellSpan); i <= Math.min(HASH_CELLS - 1, hashX + cellSize); ++i) {
+        for (let j = Math.max(0, hashY - cellSpan); j <= Math.min(HASH_CELLS - 1, hashY + cellSpan); ++j) {
+            for (let i = Math.max(0, hashX - cellSpan); i <= Math.min(HASH_CELLS - 1, hashX + cellSpan); ++i) {
                 for (const s of this.sampleHash[j * HASH_CELLS + i]) {
                     const dx = x - s.x;
                     const dy = y - s.y;
