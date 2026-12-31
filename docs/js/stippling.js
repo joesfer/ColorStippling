@@ -30,6 +30,12 @@
     ================================================================================
 */
 import { NONE, SampleGrid } from "./sampleGrid.js";
+export function toSamples(numbers) {
+    const samples = [];
+    for (let i = 0; i < numbers.length; i += 3)
+        samples.push({ x: numbers[i], y: numbers[i + 1], c: numbers[i + 2] });
+    return samples;
+}
 /** Positions are picked, and the samples nearby looked for, by the cells of a grid of HASH_CELLS x HASH_CELLS */
 const HASH_CELLS = 100;
 /** The samples are kept in smaller cells, which these many times fit across a cell. It has to be a power of two. */
@@ -77,7 +83,11 @@ export class Stippling {
         this.lastInTheWay = new Int32Array(HASH_CELLS * HASH_CELLS * basis.colors.length).fill(NONE);
     }
     get samples() {
-        return this.grid.toArray();
+        return toSamples(this.samplesAsNumbers());
+    }
+    /** x, y and class of each sample, one after the other. With many samples it's much faster than a list of objects. */
+    samplesAsNumbers() {
+        return this.grid.toNumbers();
     }
     get numClasses() {
         return this.basis.colors.length;

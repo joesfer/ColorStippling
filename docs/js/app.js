@@ -9,6 +9,7 @@
 import { COLOR_BASES } from "./colorBases.js";
 import { toXml } from "./dataFile.js";
 import { drawSamples, WHOLE_IMAGE } from "./preview.js";
+import { toSamples } from "./stippling.js";
 const MAX_DISTANCES = 2 ** 27; // distances between classes to keep in memory for the whole image, 4 bytes each
 const SAMPLE_PICTURE = "madonna.jpg";
 /**
@@ -112,11 +113,7 @@ function generateStippling() {
                 showThumbnails(response.thumbnails);
                 break;
             case "samples":
-                samples = [];
-                for (let i = 0; i < response.samples.length; i += 3) {
-                    const [x, y, c] = response.samples.subarray(i, i + 3);
-                    samples.push({ x, y, c });
-                }
+                samples = toSamples(response.samples);
                 requestDrawing();
                 if (response.finished)
                     finishStippling(`${dotCount()} in ${((performance.now() - start) / 1000).toFixed(1)} s`);

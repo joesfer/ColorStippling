@@ -57,6 +57,7 @@ The hard disk method stores the distances between every pair of colours for each
 
 - The result has more contrast than the picture: the darkest areas become solid black with inks, and the brightest ones solid colours with lights.
 - Black ink on its own leaves the areas lighter than a middle grey empty, because the hard disk method only places black dots where the image is dark. The coloured inks reach almost up to white.
+- With 12 colours or with white lights, the result is too bright at the initial settings, as the lights add up. A larger "Spacing", such as 1.4, or a smaller "Dot size" keeps more of the colours.
 - The uniform method gives greyer colours, as it picks some dots of every colour everywhere.
 
 ## Embedding the page

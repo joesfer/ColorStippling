@@ -27,8 +27,7 @@ function generateStippling({ method, source, basis, settings, cropRegion }: Requ
 	post({ type: "thumbnails", thumbnails: createColorBasisThumbnails(stippling) });
 
 	const postSamples = (finished: boolean) => {
-		const samples = new Float64Array(stippling.samples.length * 3);
-		stippling.samples.forEach(({ x, y, c }, i) => samples.set([x, y, c], i * 3));
+		const samples = stippling.samplesAsNumbers();
 		post({ type: "samples", samples, finished }, [samples.buffer]);
 	};
 

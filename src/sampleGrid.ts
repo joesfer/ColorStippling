@@ -71,13 +71,17 @@ export class SampleGrid {
 		return this.c[i] === REMOVED;
 	}
 
-	/** The samples, in the order in which they were added */
-	toArray(): Sample[] {
-		const samples: Sample[] = [];
+	/** The samples in the order in which they were added, as numbers: x, y and class of each, one after the other */
+	toNumbers(): Float64Array<ArrayBuffer> {
+		const numbers = new Float64Array(this.numSamples * 3);
+		let n = 0;
 		for (let i = 0; i < this.count; ++i) {
-			if (!this.isRemoved(i)) samples.push({ x: this.x[i], y: this.y[i], c: this.c[i] });
+			if (this.isRemoved(i)) continue;
+			numbers[n++] = this.x[i];
+			numbers[n++] = this.y[i];
+			numbers[n++] = this.c[i];
 		}
-		return samples;
+		return numbers;
 	}
 
 	/**

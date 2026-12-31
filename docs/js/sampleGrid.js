@@ -57,14 +57,18 @@ export class SampleGrid {
     isRemoved(i) {
         return this.c[i] === REMOVED;
     }
-    /** The samples, in the order in which they were added */
-    toArray() {
-        const samples = [];
+    /** The samples in the order in which they were added, as numbers: x, y and class of each, one after the other */
+    toNumbers() {
+        const numbers = new Float64Array(this.numSamples * 3);
+        let n = 0;
         for (let i = 0; i < this.count; ++i) {
-            if (!this.isRemoved(i))
-                samples.push({ x: this.x[i], y: this.y[i], c: this.c[i] });
+            if (this.isRemoved(i))
+                continue;
+            numbers[n++] = this.x[i];
+            numbers[n++] = this.y[i];
+            numbers[n++] = this.c[i];
         }
-        return samples;
+        return numbers;
     }
     /**
      * Finds a sample that meets a condition, in an area of the grid around a point. It goes from the point outwards, in

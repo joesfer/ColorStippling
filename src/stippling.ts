@@ -73,6 +73,12 @@ export interface Sample {
 	c: number;
 }
 
+export function toSamples(numbers: Float64Array): Sample[] {
+	const samples: Sample[] = [];
+	for (let i = 0; i < numbers.length; i += 3) samples.push({ x: numbers[i], y: numbers[i + 1], c: numbers[i + 2] });
+	return samples;
+}
+
 /** Part of the image, in the same coordinates as the samples */
 export interface Region {
 	x: number;
@@ -142,7 +148,12 @@ export abstract class Stippling {
 	abstract minDistance(x: number, y: number, classi: number, classj: number): number;
 
 	get samples(): Sample[] {
-		return this.grid.toArray();
+		return toSamples(this.samplesAsNumbers());
+	}
+
+	/** x, y and class of each sample, one after the other. With many samples it's much faster than a list of objects. */
+	samplesAsNumbers(): Float64Array<ArrayBuffer> {
+		return this.grid.toNumbers();
 	}
 
 	get numClasses(): number {
