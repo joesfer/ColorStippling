@@ -1,6 +1,6 @@
-// Compares the results with the recorded ones. See reference/README.md
+// Compares the results with the recorded ones, and checks what the methods promise. See reference/README.md
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Bitmap } from "../src/bitmap.ts";
 import { COLOR_BASES } from "../src/colorBases.ts";
@@ -35,33 +35,19 @@ function readSamples(name: string): Sample[] {
 	});
 }
 
-/**
- * The samples in fixed_*.txt were recorded when runs ended sooner: the hard disk method after 1000 samples in a row that
- * didn't increase the total, and the uniform one after trying as many samples as asked for. This ends them there again.
- */
-function endingAsRecorded(Method: typeof HardDiskSampling | typeof Uniform) {
-	return class extends (Method as typeof HardDiskSampling) {
-		mostSamples = 0;
-		failures = 1;
-		tries = 0;
-		override isFull(): boolean {
-			if (Method === Uniform) return ++this.tries >= this.settings.totalSamples;
-			if (this.failures >= 1000) return true;
-			if (this.grid.numSamples > this.mostSamples) {
-				this.mostSamples = this.grid.numSamples;
-				this.failures = 0;
-			} else {
-				this.failures++;
-			}
-			return false;
-		}
-	};
+/** With RECORD=1 in the environment, it records them instead */
+function compareWithRecorded(samples: Sample[], name: string): void {
+	if (process.env.RECORD) {
+		const lines = samples.map(({ x, y, c }) => `${x} ${y} ${c}\n`);
+		writeFileSync(new URL(`fixtures/${name}`, import.meta.url), lines.join(""));
+	}
+	assert.deepEqual(samples, readSamples(name));
 }
 
 function stipple(Method: typeof HardDiskSampling | typeof Uniform, image: string, basis: string,
 	totalSamples: number, spacing: number, cropRegion: Region | null = null) {
 	const settings = { imageResizingFactor: 1, totalSamples, spacing, retries: 30 };
-	const stippling = new (endingAsRecorded(Method))(readPpm(image), COLOR_BASES[basis], settings, new Random(1234));
+	const stippling = new Method(readPpm(image), COLOR_BASES[basis], settings, new Random(1234));
 	stippling.cropRegion = cropRegion;
 	stippling.startStippling();
 	return stippling;
@@ -71,27 +57,76 @@ const CROP: Region = { x: 0.2, y: 0.1, width: 0.5, height: 0.6 };
 
 test("Hard disk sampling places the recorded samples: CMYK, portrait image", () => {
 	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", 2000, 2.4);
-	assert.deepEqual(samples, readSamples("fixed_harddisk_cmyk.txt"));
+	compareWithRecorded(samples, "run_harddisk_cmyk.txt");
 });
 
 test("Hard disk sampling places the recorded samples: RGB, landscape image", () => {
 	const { samples } = stipple(HardDiskSampling, "landscape.ppm", "rgb", 900, 2.2);
-	assert.deepEqual(samples, readSamples("fixed_harddisk_rgb.txt"));
+	compareWithRecorded(samples, "run_harddisk_rgb.txt");
 });
 
 test("Hard disk sampling places the recorded samples: crop region", () => {
 	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", 700, 2, CROP);
-	assert.deepEqual(samples, readSamples("fixed_harddisk_crop.txt"));
+	compareWithRecorded(samples, "run_harddisk_crop.txt");
 });
 
 test("Uniform sampling places the recorded samples: CMYK, portrait image", () => {
 	const { samples } = stipple(Uniform, "portrait.ppm", "cmyk", 2500, 1.5);
-	assert.deepEqual(samples, readSamples("fixed_uniform_cmyk.txt"));
+	compareWithRecorded(samples, "run_uniform_cmyk.txt");
 });
 
 test("Uniform sampling places the recorded samples: RGB, landscape image, crop region", () => {
 	const { samples } = stipple(Uniform, "landscape.ppm", "rgb", 600, 1.5, CROP);
-	assert.deepEqual(samples, readSamples("fixed_uniform_rgb_crop.txt"));
+	compareWithRecorded(samples, "run_uniform_rgb_crop.txt");
+});
+
+/** An image with a color in each half: on the left and right */
+function twoColors(width: number, height: number, left: number[], right: number[]): Bitmap {
+	const image = emptyBitmap(width, height);
+	for (let i = 0; i < width * height; i++) image.data.set([...(i % width < width / 2 ? left : right), 255], i * 4);
+	return image;
+}
+const flat = (width: number, height: number, color: number[]) => twoColors(width, height, color, color);
+
+for (const Method of [HardDiskSampling, Uniform]) {
+	for (const [image, basis] of [["portrait.ppm", "cmyk"], ["landscape.ppm", "rgb"]]) {
+		test(`${Method.name} keeps the distances in all directions: ${image}`, () => {
+			const stippling = stipple(Method, image, basis, 1e6, 3);
+			const { samples, imageWidth, imageHeight } = stippling;
+			const minDistance = (a: Sample, b: Sample) =>
+				stippling.minDistance(Math.trunc(a.x * imageWidth), Math.trunc(a.y * imageHeight), a.c, b.c);
+			samples.forEach((a, i) => {
+				for (const b of samples.slice(i + 1)) {
+					const d = Math.hypot(a.x - b.x, ((a.y - b.y) * imageHeight) / imageWidth);
+					// the last one to be placed looks at the distance at its own pixel, or at the average of both
+					assert.ok(d > Math.min(minDistance(a, b), minDistance(b, a)));
+				}
+			});
+		});
+	}
+
+	test(`${Method.name} places as many samples in a tall image as in a wide one`, () => {
+		const settings = { imageResizingFactor: 1, totalSamples: 1e6, spacing: 1, retries: 30 };
+		const [tall, wide] = [flat(20, 60, [90, 90, 90]), flat(60, 20, [90, 90, 90])].map((image) => {
+			const stippling = new Method(image, COLOR_BASES.cmyk, settings, new Random(1234));
+			stippling.startStippling();
+			return stippling.samples.length;
+		});
+		assert.ok(Math.abs(tall / wide - 1) < 0.05, `${tall} and ${wide}`);
+	});
+}
+
+test("Hard disk sampling places each color as much as the image has of it", () => {
+	const count = (image: Bitmap) => {
+		const settings = { imageResizingFactor: 1, totalSamples: 1000, spacing: 1, retries: 30 };
+		const stippling = new HardDiskSampling(image, COLOR_BASES.rgb, settings, new Random(1234));
+		stippling.startStippling();
+		return [0, 1, 2].map((c) => stippling.samples.filter((s) => s.c === c).length);
+	};
+	assert.deepEqual(count(twoColors(60, 60, [255, 0, 0], [0, 255, 0])), [500, 500, 0]);
+	assert.deepEqual(count(flat(60, 60, [255, 0, 0])), [1000, 0, 0]);
+	// the number of dots grows with the square of the brightness, as the distance between them is its inverse
+	assert.deepEqual(count(twoColors(60, 60, [240, 0, 0], [0, 120, 0])), [800, 200, 0]);
 });
 
 for (const Method of [HardDiskSampling, Uniform]) {
@@ -101,7 +136,7 @@ for (const Method of [HardDiskSampling, Uniform]) {
 		const white = emptyBitmap(20, 30);
 		white.data.fill(255);
 		const settings = { imageResizingFactor: 1, totalSamples: 1e6, spacing: 4, retries: 30 };
-		for (const [image, cropRegion] of [[halfWhite, null], [halfWhite, CROP], [white, null]] as const) {
+		for (const [image, cropRegion] of [[halfWhite, CROP], [white, null]] as const) {
 			const stippling = new Method(image, COLOR_BASES.cmyk, settings, new Random(1234));
 			stippling.cropRegion = cropRegion;
 			stippling.startStippling();

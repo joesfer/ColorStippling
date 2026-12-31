@@ -1,8 +1,15 @@
-# Reference output from the C# code
+# Recorded results
 
-The files in `../fixtures` were recorded by running the C# sources in commit e1e0de6, so that the tests can tell whether the TypeScript code still does the same. They don't need to be regenerated unless a test is added.
+The tests compare the results with the files in `../fixtures`, of two kinds:
 
-`prepare.py` takes the C# sources from the git history, with the changes needed for a repeatable comparison:
+- `run_*.txt` are the dots that the current code places. They only tell whether a change has altered the results. After changing them on purpose, record them again with `RECORD=1 npm test`, and check in the page that the pictures look right. What the methods promise, such as the distances between dots or how many there are of each colour, has its own tests.
+- The rest come from the original C# program: the source images (`portrait.ppm` and `landscape.ppm`), two sets of dots (`harddisk_cmyk.txt` and `harddisk_rgb.txt`) and the drawings, the inputs converted to the color basis and the XML file made from them. The code still draws and saves the same as that program, but it places the dots differently, so those two sets are only used as something to draw.
+
+In the branch `original-2013-behaviour`, all of the files come from the C# program, and the code there places the same dots.
+
+## Recording from the C# program
+
+The C# sources are in commit e1e0de6. `prepare.py` takes the C# sources from the git history, with the changes needed for a repeatable comparison:
 
 - The random number generators, seeded with the time, get a fixed seed.
 - `float` becomes `double`, which is what JavaScript uses.
@@ -18,13 +25,6 @@ cd ../fixtures
 run="mono ../reference/reference.exe"
 $run portrait.ppm harddisk cmyk 2000 2.4 - harddisk_cmyk
 $run landscape.ppm harddisk rgb 900 2.2 - harddisk_rgb
-$run portrait.ppm harddisk cmyk 700 2 0.2,0.1,0.5,0.6 harddisk_crop
-$run portrait.ppm uniform cmyk 2500 1.5 - uniform_cmyk
-$run landscape.ppm uniform rgb 600 1.5 0.2,0.1,0.5,0.6 uniform_rgb_crop
 ```
 
 Each run writes the samples as text, two drawings of them, the input converted to the color basis, and an XML file with the first three samples. Only the files that the tests read are kept.
-
-## Fixed bugs
-
-This branch fixes bugs that the C# code has, so it no longer places the same samples. The tests compare them with the `fixed_*.txt` files, which were recorded from the TypeScript code and updated with each fix. The rest are still compared with the C# code.

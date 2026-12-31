@@ -42,13 +42,13 @@ import { Stippling, type ColorBasis, type Sample, type StipplingSettings } from 
  */
 export class HardDiskSampling extends Stippling {
 	/** Distance between classes i and j at pixel x, y. See minDistance() for the order of the elements. */
-	private r: Float64Array;
+	private r: Float32Array;
 
 	constructor(source: Bitmap, basis: ColorBasis, settings: StipplingSettings, random: Random) {
 		super(source, basis, settings, random);
 
 		const { imageWidth, imageHeight, numClasses } = this;
-		this.r = new Float64Array(imageWidth * imageHeight * numClasses * numClasses);
+		this.r = new Float32Array(imageWidth * imageHeight * numClasses * numClasses);
 		const rDiag: number[] = new Array(numClasses).fill(0);
 		const pixelSize = 1.0 / imageWidth;
 

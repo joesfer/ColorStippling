@@ -42,7 +42,7 @@ export class HardDiskSampling extends Stippling {
     constructor(source, basis, settings, random) {
         super(source, basis, settings, random);
         const { imageWidth, imageHeight, numClasses } = this;
-        this.r = new Float64Array(imageWidth * imageHeight * numClasses * numClasses);
+        this.r = new Float32Array(imageWidth * imageHeight * numClasses * numClasses);
         const rDiag = new Array(numClasses).fill(0);
         const pixelSize = 1.0 / imageWidth;
         for (let y = 0; y < imageHeight; ++y) {

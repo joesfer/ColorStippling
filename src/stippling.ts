@@ -92,7 +92,7 @@ const SUBDIVISIONS = 4;
  */
 const FULL_TRIES = 100000;
 /** ...increases the number of samples by less than this part of it */
-const FULL_INCREASE = 0.08;
+const FULL_INCREASE = 0.1;
 
 /**
  * Base class from which the stippling methods derive.
@@ -108,6 +108,8 @@ export abstract class Stippling {
 	readonly basis: ColorBasis;
 	readonly imageWidth: number;
 	readonly imageHeight: number;
+	/** Height of the image in widths, the unit of the distances */
+	readonly aspect: number;
 	protected readonly random: Random;
 
 	protected readonly grid = new SampleGrid(HASH_CELLS * SUBDIVISIONS);
@@ -124,6 +126,7 @@ export abstract class Stippling {
 	constructor(source: Bitmap, basis: ColorBasis, settings: StipplingSettings, random: Random) {
 		this.imageWidth = source.width;
 		this.imageHeight = source.height;
+		this.aspect = source.height / source.width;
 		this.basis = basis;
 		this.settings = settings;
 		this.random = random;
@@ -132,7 +135,10 @@ export abstract class Stippling {
 
 	/** Place the samples */
 	abstract startStippling(): void;
-	/** Distance to keep between samples of two classes, at the given pixel */
+	/**
+	 * Distance to keep between samples of two classes, at the given pixel. It is never larger between different classes
+	 * than within each one of them.
+	 */
 	abstract minDistance(x: number, y: number, classi: number, classj: number): number;
 
 	get samples(): Sample[] {
@@ -146,7 +152,7 @@ export abstract class Stippling {
 	/** Distance to a sample of the grid, in image widths */
 	private distance(s: Sample, i: number): number {
 		const dx = s.x - this.grid.x[i];
-		const dy = (s.y - this.grid.y[i]) * (this.imageHeight / this.imageWidth);
+		const dy = (s.y - this.grid.y[i]) * this.aspect;
 		return Math.sqrt(dx * dx + dy * dy);
 	}
 
@@ -188,7 +194,7 @@ export abstract class Stippling {
 	/** The part of the grid within a distance from a point, in image widths */
 	private cellsWithin({ x, y }: Sample, radius: number): Cells {
 		const { size } = this.grid;
-		const radiusY = radius * (this.imageWidth / this.imageHeight); // as a part of the height, like y
+		const radiusY = radius / this.aspect; // as a part of the height, like y
 		return {
 			left: Math.trunc(Math.max(0, x - radius) * size),
 			right: Math.min(Math.trunc((x + radius) * size), size - 1),
@@ -208,7 +214,7 @@ export abstract class Stippling {
 		const last = this.lastInTheWay[slot];
 		if (last !== NONE && !grid.isRemoved(last) && isInTheWay(last)) return true;
 
-		const found = grid.find(s.x, s.y, this.cellsWithin(s, this.maxDistance(sx, sy, s.c)), isInTheWay);
+		const found = grid.find(s.x, s.y, this.cellsWithin(s, this.minDistance(sx, sy, s.c, s.c)), isInTheWay);
 		if (found !== NONE) this.lastInTheWay[slot] = found;
 		return found !== NONE;
 	}
@@ -221,9 +227,9 @@ export abstract class Stippling {
 		const { grid } = this;
 		const sx = this.pixelX(s);
 		const sy = this.pixelY(s);
-		const radius = this.maxDistance(sx, sy, s.c);
+		const radius = this.minDistance(sx, sy, s.c, s.c);
 		const cellSpanX = Math.ceil(radius * HASH_CELLS);
-		const cellSpanY = Math.ceil(radius * HASH_CELLS * (this.imageWidth / this.imageHeight));
+		const cellSpanY = Math.ceil(radius * HASH_CELLS / this.aspect);
 		const hashX = Math.trunc(s.x * HASH_CELLS);
 		const hashY = Math.trunc(s.y * HASH_CELLS);
 		const area: Cells = {
@@ -237,7 +243,7 @@ export abstract class Stippling {
 		const conflicts = (i: number) => {
 			const d = this.distance(s, i);
 			const radiusS = this.minDistance(sx, sy, s.c, grid.c[i]);
-			// the distance between classes is never larger than within each, which is quicker to get
+			// minDistance() from the other sample can't be larger than this, which is quicker to get
 			if (d > (radiusS + grid.radius[i]) * 0.5) return false;
 			const pixelX = Math.trunc(grid.x[i] * this.imageWidth);
 			const pixelY = Math.trunc(grid.y[i] * this.imageHeight);
@@ -249,12 +255,5 @@ export abstract class Stippling {
 			return !isRemovable(i);
 		});
 		return blocking === NONE ? conflict : null;
-	}
-
-	/** The largest of the distances to keep from the samples of each class */
-	private maxDistance(x: number, y: number, c: number): number {
-		let radius = 0;
-		for (let c_ = 0; c_ < this.numClasses; ++c_) radius = Math.max(radius, this.minDistance(x, y, c, c_));
-		return radius;
 	}
 }
