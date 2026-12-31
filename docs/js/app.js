@@ -4,15 +4,13 @@
  * The page can be opened in a given state through its URL, for instance to embed it in an article:
  *   ?method=uniform   sampling method: harddisk (default) or uniform
  *   ?basis=rgb        color basis: cmyk (default), rgb, rgbw, multi, white or black
- *   ?spacing=2        distance between samples, in pixels of the image. See DEFAULT_SPACING
+ *   ?spacing=2        distance between samples, in pixels of the image
  */
 import { COLOR_BASES } from "./colorBases.js";
 import { toXml } from "./dataFile.js";
 import { drawSamples, WHOLE_IMAGE } from "./preview.js";
-const MAX_DISTANCES = 2 ** 26; // distances between classes to keep in memory for the whole image, 8 bytes each
+const MAX_DISTANCES = 2 ** 27; // distances between classes to keep in memory for the whole image, 4 bytes each
 const SAMPLE_PICTURE = "madonna.jpg";
-/** At the same spacing the uniform method fits many more dots. With these, both fill the image with a similar number. */
-const DEFAULT_SPACING = { harddisk: "0.6", uniform: "1" };
 /**
  * The dots are drawn on an image at least this large, in pixels, and then scaled down to the size they are shown at.
  * Otherwise they would be one or two pixels wide, and their size would depend on how it is rounded.
@@ -79,7 +77,6 @@ function finishStippling(message) {
     goButton.textContent = "Go!";
     status.textContent = message;
 }
-const selectedMethod = () => new FormData(form).get("method");
 const dotCount = () => `${samples.length.toLocaleString("en")} dots`;
 function generateStippling() {
     cancelStippling?.();
@@ -91,7 +88,7 @@ function generateStippling() {
     const shape = (picture.width * picture.height) / longestSide ** 2; // 1 for a square
     const imageSize = Math.min(numberInput("imageSize").valueAsNumber, Math.sqrt(MAX_DISTANCES / shape) / numClasses);
     const request = {
-        method: selectedMethod(),
+        method: new FormData(form).get("method"),
         source: scalePicture(imageSize),
         basis,
         settings: {
@@ -139,15 +136,7 @@ form.onsubmit = (event) => {
     else
         generateStippling();
 };
-for (const input of form.querySelectorAll('input[name="method"]')) {
-    input.onchange = () => {
-        // keep the spacing if it was set by hand
-        if (Object.values(DEFAULT_SPACING).includes(spacing.value))
-            spacing.value = DEFAULT_SPACING[selectedMethod()];
-        generateStippling();
-    };
-}
-for (const input of form.querySelectorAll("#spacing, #totalSamples, #imageSize, #retries")) {
+for (const input of form.querySelectorAll('input[name="method"], #spacing, #totalSamples, #imageSize, #retries')) {
     input.onchange = generateStippling;
 }
 basisList.onchange = () => {
@@ -348,7 +337,8 @@ if (parameters.get("method") === "uniform") {
 }
 if (Object.hasOwn(COLOR_BASES, parameters.get("basis") ?? ""))
     basisList.value = parameters.get("basis");
-spacing.value = Number(parameters.get("spacing")) > 0 ? parameters.get("spacing") : DEFAULT_SPACING[selectedMethod()];
+if (Number(parameters.get("spacing")) > 0)
+    spacing.value = parameters.get("spacing");
 updateBasis();
 try {
     goButton.disabled = true;

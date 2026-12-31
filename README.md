@@ -2,6 +2,8 @@
 
 Turns images into dots of a few pure colours, which mix in the eye to give the colours of the image. The dots are spread as blue noise: evenly, without visible patterns, and closer together where the image has more of their colour. It runs in the browser: **[live demo](https://joesfer.github.io/ColorStippling/)**.
 
+The branch [`original-2013-behaviour`](https://github.com/joesfer/ColorStippling/tree/original-2013-behaviour) places the same dots as the first version of this program, with less accurate colours.
+
 There are two methods to compare:
 
 - **Hard disk** keeps the dots evenly spread both within each colour and across all of them. To make room for a new dot, it can remove others. It is the method in "Multi-Class Blue Noise Sampling", by Li-Yi Wei (SIGGRAPH 2010).
@@ -45,16 +47,17 @@ npm run build    # compiles src/ into docs/js/
 - "Crop region", in "More settings", places dots only in the part of the image that you drag over.
 - It ends when the image is full, or when it has placed the number of dots in "Samples". You can stop it and save the result at any time.
 
-The dots don't appear evenly: light areas fill up first and dark ones last, or the other way around with lights. A run that ends before the image is full has grey shadows and pale colours. The last dots take the longest, because they are placed at random and there is hardly any space left. So the image counts as full when 100,000 tries increase the number of dots by less than 8%. The hard disk method then stops removing dots, and goes on until the image is full again, to fill the holes they left.
+The dots don't appear evenly: light areas fill up first and dark ones last, or the other way around with lights. A run that ends before the image is full has grey shadows and pale colours. The last dots take the longest, because they are placed at random and there is hardly any space left. So the image counts as full when 100,000 tries increase the number of dots by less than 10%. The hard disk method then stops removing dots, and goes on until the image is full again, to fill the holes they left.
 
-"Spacing" and "Dot size" are measured in pixels of the image, once scaled so that its longest side has the pixels in "Image size". The size of the result in the page, or in the PNG file, doesn't change how it looks. For finer detail, lower "Spacing" and "Dot size" together, which takes more dots and more time. At the same spacing the uniform method fits many more dots than the hard disk one, so each starts with a different spacing, chosen to fill the image with a similar number.
+"Spacing" and "Dot size" are measured in pixels of the image, once scaled so that its longest side has the pixels in "Image size". The size of the result in the page, or in the PNG file, doesn't change how it looks. For finer detail, lower "Spacing" and "Dot size" together, which takes more dots and more time.
 
-The hard disk method stores the distances between every pair of colours for each pixel. To keep them within 512 MB, the page makes the image smaller if it has to, which at the initial settings only happens with 12 colours.
+The hard disk method stores the distances between every pair of colours for each pixel. To keep them within 512 MB, the page makes the image smaller if it has to, for instance with an "Image size" above 960 and 12 colours.
 
-## Known issues
+## Limitations
 
-- With inks, the hard disk method doesn't place black dots where the image is lighter than a 58% grey, so light areas lose detail with black ink only. The other inks reach up to white.
-- Dots with an even width in pixels are off centre, by half a pixel of the drawing.
+- The result has more contrast than the picture: the darkest areas become solid black with inks, and the brightest ones solid colours with lights.
+- Black ink on its own leaves the areas lighter than a middle grey empty, because the hard disk method only places black dots where the image is dark. The coloured inks reach almost up to white.
+- The uniform method gives greyer colours, as it picks some dots of every colour everywhere.
 
 ## Embedding the page
 
@@ -62,7 +65,7 @@ These URL parameters choose what the page opens with:
 
 - `?method=harddisk` or `?method=uniform`
 - `?basis=cmyk` or `black` for inks, and `rgb`, `rgbw`, `multi` (12 colours) or `white` for lights
-- `?spacing=0.6`, the distance between dots. By default it is 0.6 with the hard disk method and 1 with the uniform one
+- `?spacing=0.6`, the distance between dots
 
 "Save PNG" and "Save XML" download files, which a sandboxed iframe blocks unless its `sandbox` attribute includes `allow-downloads`:
 
