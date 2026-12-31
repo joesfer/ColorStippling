@@ -4,6 +4,8 @@
  * JavaScript's Math.random() can't be seeded. This is the algorithm .NET uses for
  * `new Random(seed)` (Knuth's subtractive generator), so a given seed produces the same
  * sequence as there. The tests need it, to compare against output recorded from C# code.
+ *
+ * .NET is released under the MIT license, Copyright (c) .NET Foundation and Contributors.
  */
 export class Random {
 	private seedArray = new Int32Array(56);
