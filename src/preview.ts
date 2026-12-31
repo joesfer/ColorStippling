@@ -105,15 +105,15 @@ export function createColorBasisThumbnails(stippling: Stippling): Bitmap[] {
 		for (let y = 0; y < height; y++) {
 			for (let x = 0; x < width; x++) {
 				const distance = stippling.minDistance(x * scaleFactor, y * scaleFactor, c, c);
-				const b = Math.log10(distance / settings.spacing + 1);
-				hdrBitmap[y * width + x] = Number.isFinite(b) ? b : 0;
+				hdrBitmap[y * width + x] = Math.log10(distance / settings.spacing + 1);
 			}
 		}
 
-		// spread the brightness between the 10th and 90th percentiles
-		const histogram = hdrBitmap.slice().sort();
-		const min = histogram[Math.trunc(histogram.length * 0.1)];
-		const max = Math.max(histogram[Math.trunc(histogram.length * 0.9)], min + 1e-4);
+		// spread the brightness between the 10th and 90th percentiles, leaving out the pixels
+		// without any of the color, where the distance is infinite
+		const histogram = hdrBitmap.filter(Number.isFinite).sort();
+		const min = histogram[Math.trunc(histogram.length * 0.1)] ?? 0;
+		const max = Math.max(histogram[Math.trunc(histogram.length * 0.9)] ?? 0, min + 1e-4);
 
 		const data = new Uint8ClampedArray(width * height * 4);
 		hdrBitmap.forEach((value, i) => {
