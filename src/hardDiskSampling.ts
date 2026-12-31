@@ -170,10 +170,7 @@ export class HardDiskSampling extends Stippling {
 		for (let c = 0; c < this.numClasses; ++c) radius = Math.max(radius, this.minDistance(sx, sy, s.c, c));
 
 		for (const s_ of this.nearbySamples(s.x, s.y, radius)) {
-			const dx = s_.x - s.x;
-			const dy = s_.y - s.y;
-			const d = Math.sqrt(dx * dx + dy * dy);
-			if (d <= this.minDistance(sx, sy, s.c, s_.c)) return false;
+			if (this.distance(s, s_) <= this.minDistance(sx, sy, s.c, s_.c)) return false;
 		}
 		return true;
 	}

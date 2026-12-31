@@ -61,7 +61,10 @@ export interface StipplingSettings {
 	retries: number;
 }
 
-/** A dot. Coordinates go from 0 to 1 across the image, and from 0 to 1 down it. */
+/**
+ * A dot. Coordinates go from 0 to 1 across the image, and from 0 to 1 down it.
+ * Distances are measured in image widths in both directions, see distance().
+ */
 export interface Sample {
 	x: number;
 	y: number;
@@ -117,11 +120,35 @@ export abstract class Stippling {
 		return this.basis.colors.length;
 	}
 
+	/** Distance between two points, in image widths */
+	protected distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+		const dx = a.x - b.x;
+		const dy = (a.y - b.y) * (this.imageHeight / this.imageWidth);
+		return Math.sqrt(dx * dx + dy * dy);
+	}
+
 	protected pixelX(s: Sample): number {
 		return Math.trunc(s.x * this.imageWidth);
 	}
 	protected pixelY(s: Sample): number {
 		return Math.trunc(s.y * this.imageHeight);
+	}
+
+	/** The cells of the grid within a distance from a point, each with its samples */
+	private cellsWithin(x: number, y: number, radius: number): Sample[][] {
+		const cells: Sample[][] = [];
+		const cellWidth = 1.0 / HASH_CELLS;
+		const cellHeight = (this.imageHeight / this.imageWidth) / HASH_CELLS;
+		const cellSpanX = Math.ceil(radius / cellWidth);
+		const cellSpanY = Math.ceil(radius / cellHeight);
+		const hashX = Math.trunc(x * HASH_CELLS);
+		const hashY = Math.trunc(y * HASH_CELLS);
+		for (let j = Math.max(0, hashY - cellSpanY); j <= Math.min(HASH_CELLS - 1, hashY + cellSpanY); ++j) {
+			for (let i = Math.max(0, hashX - cellSpanX); i <= Math.min(HASH_CELLS - 1, hashX + cellSpanX); ++i) {
+				cells.push(this.sampleHash[j * HASH_CELLS + i]);
+			}
+		}
+		return cells;
 	}
 
 	/** Random position for a new sample */
@@ -158,19 +185,9 @@ export abstract class Stippling {
 
 	protected nearbySamples(x: number, y: number, radius: number): Sample[] {
 		const nearby: Sample[] = [];
-		const cellSize = 1.0 / HASH_CELLS;
-		const cellSpan = Math.ceil(radius / cellSize);
-		const hashX = Math.trunc(x * HASH_CELLS);
-		const hashY = Math.trunc(y * HASH_CELLS);
-		const radius2 = radius * radius;
-		for (let j = Math.max(0, hashY - cellSpan); j <= Math.min(HASH_CELLS - 1, hashY + cellSpan); ++j) {
-			for (let i = Math.max(0, hashX - cellSpan); i <= Math.min(HASH_CELLS - 1, hashX + cellSpan); ++i) {
-				for (const s of this.sampleHash[j * HASH_CELLS + i]) {
-					const dx = x - s.x;
-					const dy = y - s.y;
-					const d = dx * dx + dy * dy;
-					if (d <= radius2) nearby.push(s);
-				}
+		for (const cell of this.cellsWithin(x, y, radius)) {
+			for (const s of cell) {
+				if (this.distance({ x, y }, s) <= radius) nearby.push(s);
 			}
 		}
 		return nearby;
@@ -183,23 +200,12 @@ export abstract class Stippling {
 		const sy = this.pixelY(s);
 		let radius = 0;
 		for (let c = 0; c < this.numClasses; ++c) radius = Math.max(radius, this.minDistance(sx, sy, s.c, c));
-		const cellSize = 1.0 / HASH_CELLS;
-		const cellSpan = Math.ceil(radius / cellSize);
-		const hashX = Math.trunc(s.x * HASH_CELLS);
-		const hashY = Math.trunc(s.y * HASH_CELLS);
 
-		for (let j = Math.max(0, hashY - cellSpan); j <= Math.min(HASH_CELLS - 1, hashY + cellSpan); ++j) {
-			for (let i = Math.max(0, hashX - cellSpan); i <= Math.min(HASH_CELLS - 1, hashX + cellSpan); ++i) {
-				for (const s_ of this.sampleHash[j * HASH_CELLS + i]) {
-					const dx = s.x - s_.x;
-					const dy = s.y - s_.y;
-					const d = Math.sqrt(dx * dx + dy * dy);
-
-					const radiusS = this.minDistance(sx, sy, s.c, s_.c);
-					const radiusS_ = this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s.c);
-
-					if (d <= (radiusS + radiusS_) * 0.5) conflict.push(s_);
-				}
+		for (const cell of this.cellsWithin(s.x, s.y, radius)) {
+			for (const s_ of cell) {
+				const radiusS = this.minDistance(sx, sy, s.c, s_.c);
+				const radiusS_ = this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s.c);
+				if (this.distance(s, s_) <= (radiusS + radiusS_) * 0.5) conflict.push(s_);
 			}
 		}
 		return conflict;
