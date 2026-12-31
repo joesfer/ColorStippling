@@ -89,7 +89,7 @@ const SUBDIVISIONS = 4;
  */
 const FULL_TRIES = 100000;
 /** ...increases the number of samples by less than this part of it */
-const FULL_INCREASE = 0.04;
+const FULL_INCREASE = 0.08;
 
 /**
  * Base class from which the stippling methods derive.

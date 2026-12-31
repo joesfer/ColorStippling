@@ -117,6 +117,10 @@ export class HardDiskSampling extends Stippling {
 		const ni: number[] = new Array(numClasses).fill(0);
 		const fillRate: number[] = new Array(numClasses).fill(0);
 
+		// Making room for a sample in a light area can leave a hole in a dark one. When the image is full, stop doing it, and
+		// go on until it's full again, to fill the holes.
+		let makingRoom = true;
+
 		do {
 			// pick next sample class
 			for (let i = 0; i < numClasses; ++i) fillRate[i] = ni[i] / Ni[i];
@@ -132,7 +136,7 @@ export class HardDiskSampling extends Stippling {
 			if (numAttempts < settings.retries) {
 				this.addSample(s);
 				ni[s.c]++;
-			} else {
+			} else if (makingRoom) {
 				const r = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
 				if (r <= 0.1) { // a larger radius affects too many samples
 					// make room for the sample, if the ones in conflict are easier to place
@@ -151,6 +155,10 @@ export class HardDiskSampling extends Stippling {
 			}
 
 			this.onProgress();
-		} while (this.grid.numSamples < settings.totalSamples && !this.isFull());
+			if (this.isFull()) {
+				if (!makingRoom) break;
+				makingRoom = false;
+			}
+		} while (this.grid.numSamples < settings.totalSamples);
 	}
 }
