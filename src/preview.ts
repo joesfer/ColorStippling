@@ -118,7 +118,8 @@ export function createColorBasisThumbnails(stippling: Stippling): Bitmap[] {
 		const data = new Uint8ClampedArray(width * height * 4);
 		hdrBitmap.forEach((value, i) => {
 			const b = 1.0 - Math.max(0.0, Math.min(1.0, (value - min) / (max - min)));
-			data.set([color.r * b, color.g * b, color.b * b].map(Math.trunc), i * 4);
+			const blend = (value: number) => Math.trunc(basis.additiveBlending ? value * b : 255 - (255 - value) * b);
+			data.set([blend(color.r), blend(color.g), blend(color.b)], i * 4);
 			data[i * 4 + 3] = 255;
 		});
 		return { width, height, data };
