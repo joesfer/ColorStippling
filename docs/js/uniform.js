@@ -85,14 +85,10 @@ export class Uniform extends Stippling {
                 s = { ...this.randomPosition(), c: 0 };
                 s.c = this.pickSampleColor(this.pixelX(s), this.pixelY(s));
                 numAttempts++;
-            } while (numAttempts < settings.retries && !this.acceptSample(s));
+            } while (numAttempts < settings.retries && this.isTooClose(s));
             if (numAttempts < settings.retries)
                 this.addSample(s); // otherwise the sample is considered lost
             this.onProgress();
         } while (numSamples++ < settings.totalSamples);
-    }
-    acceptSample(s) {
-        const radius = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
-        return !this.someNearbySample(s.x, s.y, radius, () => true);
     }
 }

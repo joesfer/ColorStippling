@@ -32,6 +32,7 @@
 
 import type { Bitmap } from "./bitmap.ts";
 import type { Random } from "./random.ts";
+import { NONE, SampleGrid, type Cells } from "./sampleGrid.ts";
 
 export interface Color {
 	name: string;
@@ -77,14 +78,16 @@ export interface Region {
 	height: number;
 }
 
+/** Positions are picked, and the samples nearby looked for, by the cells of a grid of HASH_CELLS x HASH_CELLS */
 const HASH_CELLS = 100;
+/** The samples are kept in smaller cells, which these many times fit across a cell. It has to be a power of two. */
+const SUBDIVISIONS = 4;
 
 /**
  * Base class from which the stippling methods derive.
  * It wraps common functionality.
  */
 export abstract class Stippling {
-	samples: Sample[] = [];
 	/** Place samples only in this part of the image */
 	cropRegion: Region | null = null;
 	/** Called as samples are placed */
@@ -96,8 +99,12 @@ export abstract class Stippling {
 	readonly imageHeight: number;
 	protected readonly random: Random;
 
-	/** Samples by their position in a grid of HASH_CELLS x HASH_CELLS */
-	private sampleHash: Sample[][] = Array.from({ length: HASH_CELLS * HASH_CELLS }, () => []);
+	protected readonly grid = new SampleGrid(HASH_CELLS * SUBDIVISIONS);
+	/**
+	 * The sample that was last in the way of a new one, for each cell and class. It's likely to be in the way of the next
+	 * one too, above all in light areas, where a single dot rules out a large space.
+	 */
+	private lastInTheWay: Int32Array;
 
 	/** @param source The image to stipple, already enlarged by settings.imageResizingFactor */
 	constructor(source: Bitmap, basis: ColorBasis, settings: StipplingSettings, random: Random) {
@@ -106,12 +113,17 @@ export abstract class Stippling {
 		this.basis = basis;
 		this.settings = settings;
 		this.random = random;
+		this.lastInTheWay = new Int32Array(HASH_CELLS * HASH_CELLS * basis.colors.length).fill(NONE);
 	}
 
 	/** Place the samples */
 	abstract startStippling(): void;
 	/** Distance to keep between samples of two classes, at the given pixel */
 	abstract minDistance(x: number, y: number, classi: number, classj: number): number;
+
+	get samples(): Sample[] {
+		return this.grid.toArray();
+	}
 
 	get numClasses(): number {
 		return this.basis.colors.length;
@@ -139,72 +151,90 @@ export abstract class Stippling {
 		return { x, y };
 	}
 
-	private hashCell(s: Sample): Sample[] {
-		const hashX = Math.trunc(s.x * HASH_CELLS);
-		const hashY = Math.trunc(s.y * HASH_CELLS);
-		return this.sampleHash[hashY * HASH_CELLS + hashX];
-	}
-
 	protected addSample(s: Sample): void {
-		this.samples.push(s);
-		this.hashCell(s).push(s);
-	}
-
-	protected removeSample(s: Sample): void {
-		this.samples.splice(this.samples.indexOf(s), 1);
-		const cell = this.hashCell(s);
-		cell.splice(cell.indexOf(s), 1);
+		this.grid.add(s, this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c));
 	}
 
 	/**
-	 * Whether any of the samples within a radius meets a condition. It stops at the first one, which matters where the
-	 * radius is infinite because the image has none of the color: every sample is within it.
+	 * Whether there is a sample too close to a new one, which only takes into account the distances at the new one.
+	 * It misses those in the cells to the right and below: the original code didn't look there.
 	 */
-	protected someNearbySample(x: number, y: number, radius: number, condition: (s: Sample) => boolean): boolean {
-		const cellSize = 1.0 / HASH_CELLS;
-		const cellSpan = Math.ceil(radius / cellSize);
-		const hashX = Math.trunc(x * HASH_CELLS);
-		const hashY = Math.trunc(y * HASH_CELLS);
-		const radius2 = radius * radius;
-		for (let j = Math.max(0, hashY - cellSpan); j <= Math.min(HASH_CELLS - 1, hashY + cellSize); ++j) {
-			for (let i = Math.max(0, hashX - cellSpan); i <= Math.min(HASH_CELLS - 1, hashX + cellSize); ++i) {
-				for (const s of this.sampleHash[j * HASH_CELLS + i]) {
-					const dx = x - s.x;
-					const dy = y - s.y;
-					const d = dx * dx + dy * dy;
-					if (d <= radius2 && condition(s)) return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	/** The samples that are too close to a new one */
-	protected getConflictSamples(s: Sample): Sample[] {
-		const conflict: Sample[] = [];
+	protected isTooClose(s: Sample): boolean {
+		const { grid } = this;
+		const { x, y, c } = s;
 		const sx = this.pixelX(s);
 		const sy = this.pixelY(s);
+		const hashX = Math.trunc(x * HASH_CELLS);
+		const hashY = Math.trunc(y * HASH_CELLS);
+
+		const isInTheWay = (i: number) => {
+			const dx = x - grid.x[i];
+			const dy = y - grid.y[i];
+			return Math.sqrt(dx * dx + dy * dy) <= this.minDistance(sx, sy, c, grid.c[i]);
+		};
+
+		const slot = (hashY * HASH_CELLS + hashX) * this.numClasses + c;
+		const last = this.lastInTheWay[slot];
+		if (
+			last !== NONE && !grid.isRemoved(last) && isInTheWay(last) &&
+			grid.x[last] * HASH_CELLS < hashX + 1 && grid.y[last] * HASH_CELLS < hashY + 1
+		) return true;
+
+		const radius = this.maxDistance(sx, sy, c);
+		const area: Cells = {
+			left: Math.trunc(Math.max(0, x - radius) * grid.size),
+			right: Math.min(Math.trunc((x + radius) * grid.size), (hashX + 1) * SUBDIVISIONS - 1),
+			top: Math.trunc(Math.max(0, y - radius) * grid.size),
+			bottom: Math.min(Math.trunc((y + radius) * grid.size), (hashY + 1) * SUBDIVISIONS - 1),
+		};
+		const found = grid.find(x, y, area, isInTheWay);
+		if (found !== NONE) this.lastInTheWay[slot] = found;
+		return found !== NONE;
+	}
+
+	/**
+	 * The samples that conflict with a new one, taking into account the distances at both.
+	 * @returns null as soon as it finds one that can't be removed
+	 */
+	protected getConflictSamples(s: Sample, isRemovable: (i: number) => boolean): number[] | null {
+		const { grid } = this;
+		const { x, y, c } = s;
+		const sx = this.pixelX(s);
+		const sy = this.pixelY(s);
+		const hashX = Math.trunc(x * HASH_CELLS);
+		const hashY = Math.trunc(y * HASH_CELLS);
+		const cellSpan = Math.ceil(this.maxDistance(sx, sy, c) * HASH_CELLS);
+		const area: Cells = {
+			left: Math.max(0, hashX - cellSpan) * SUBDIVISIONS,
+			right: Math.min(HASH_CELLS, hashX + cellSpan + 1) * SUBDIVISIONS - 1,
+			top: Math.max(0, hashY - cellSpan) * SUBDIVISIONS,
+			bottom: Math.min(HASH_CELLS, hashY + cellSpan + 1) * SUBDIVISIONS - 1,
+		};
+
+		const conflict: number[] = [];
+		const conflicts = (i: number) => {
+			const dx = x - grid.x[i];
+			const dy = y - grid.y[i];
+			const d = Math.sqrt(dx * dx + dy * dy);
+			const radiusS = this.minDistance(sx, sy, c, grid.c[i]);
+			// the distance between classes is never larger than within each, which is quicker to get
+			if (d > (radiusS + grid.radius[i]) * 0.5) return false;
+			const pixelX = Math.trunc(grid.x[i] * this.imageWidth);
+			const pixelY = Math.trunc(grid.y[i] * this.imageHeight);
+			return d <= (radiusS + this.minDistance(pixelX, pixelY, grid.c[i], c)) * 0.5;
+		};
+		const blocking = grid.find(x, y, area, (i) => {
+			if (!conflicts(i)) return false;
+			conflict.push(i);
+			return !isRemovable(i);
+		});
+		return blocking === NONE ? conflict : null;
+	}
+
+	/** The largest of the distances to keep from the samples of each class */
+	private maxDistance(x: number, y: number, c: number): number {
 		let radius = 0;
-		for (let c = 0; c < this.numClasses; ++c) radius = Math.max(radius, this.minDistance(sx, sy, s.c, c));
-		const cellSize = 1.0 / HASH_CELLS;
-		const cellSpan = Math.ceil(radius / cellSize);
-		const hashX = Math.trunc(s.x * HASH_CELLS);
-		const hashY = Math.trunc(s.y * HASH_CELLS);
-
-		for (let j = Math.max(0, hashY - cellSpan); j <= Math.min(HASH_CELLS - 1, hashY + cellSpan); ++j) {
-			for (let i = Math.max(0, hashX - cellSpan); i <= Math.min(HASH_CELLS - 1, hashX + cellSpan); ++i) {
-				for (const s_ of this.sampleHash[j * HASH_CELLS + i]) {
-					const dx = s.x - s_.x;
-					const dy = s.y - s_.y;
-					const d = Math.sqrt(dx * dx + dy * dy);
-
-					const radiusS = this.minDistance(sx, sy, s.c, s_.c);
-					const radiusS_ = this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s.c);
-
-					if (d <= (radiusS + radiusS_) * 0.5) conflict.push(s_);
-				}
-			}
-		}
-		return conflict;
+		for (let c_ = 0; c_ < this.numClasses; ++c_) radius = Math.max(radius, this.minDistance(x, y, c, c_));
+		return radius;
 	}
 }

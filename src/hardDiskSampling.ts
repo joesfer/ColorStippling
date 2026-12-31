@@ -127,49 +127,30 @@ export class HardDiskSampling extends Stippling {
 			do {
 				s = { ...this.randomPosition(), c };
 				numAttempts++;
-			} while (numAttempts < settings.retries && !this.acceptSample(s));
+			} while (numAttempts < settings.retries && this.isTooClose(s));
 
 			if (numAttempts < settings.retries) {
 				this.addSample(s);
 				ni[s.c]++;
 			} else {
-				if (this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c) > 0.1) continue; // the conflicting radius affects too many samples
-
-				const conflict = this.getConflictSamples(s);
-				if (this.removable(conflict, s, fillRate)) {
-					for (const s_ of conflict) {
-						this.removeSample(s_);
-						ni[s_.c]--;
+				const r = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
+				if (r <= 0.1) { // a larger radius affects too many samples
+					// make room for the sample, if the ones in conflict are easier to place
+					const conflict = this.getConflictSamples(
+						s, (i) => this.grid.radius[i] < r && fillRate[this.grid.c[i]] >= fillRate[s.c],
+					);
+					if (conflict) {
+						for (const i of conflict) {
+							ni[this.grid.c[i]]--;
+							this.grid.remove(i);
+						}
+						this.addSample(s);
+						ni[s.c]++;
 					}
-					this.addSample(s);
-					ni[s.c]++;
 				}
 			}
 
 			this.onProgress();
-		} while (this.samples.length < settings.totalSamples);
-	}
-
-	private acceptSample(s: Sample): boolean {
-		const sx = this.pixelX(s);
-		const sy = this.pixelY(s);
-		let radius = 0;
-		for (let c = 0; c < this.numClasses; ++c) radius = Math.max(radius, this.minDistance(sx, sy, s.c, c));
-
-		return !this.someNearbySample(s.x, s.y, radius, (s_) => {
-			const dx = s_.x - s.x;
-			const dy = s_.y - s.y;
-			const d = Math.sqrt(dx * dx + dy * dy);
-			return d <= this.minDistance(sx, sy, s.c, s_.c);
-		});
-	}
-
-	/** Whether the samples in conflict with a new one can be removed to make room for it */
-	private removable(conflict: Sample[], s: Sample, fillRate: number[]): boolean {
-		const r = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
-		return conflict.every(
-			(s_) =>
-				this.minDistance(this.pixelX(s_), this.pixelY(s_), s_.c, s_.c) < r && fillRate[s_.c] >= fillRate[s.c],
-		);
+		} while (this.grid.numSamples < settings.totalSamples);
 	}
 }
