@@ -34,6 +34,9 @@ import type { Bitmap } from "./bitmap.ts";
 import type { Random } from "./random.ts";
 import { Stippling, type ColorBasis, type Sample, type StipplingSettings } from "./stippling.ts";
 
+/** Stop after this many samples in a row that couldn't be added without removing as many others */
+const MAX_FAILURES = 1000;
+
 /**
  * Multi-class sampling with hard disks: samples keep their distance from those of
  * their own class, and also, to a lesser extent, from those of the other classes.
@@ -117,7 +120,17 @@ export class HardDiskSampling extends Stippling {
 		const ni: number[] = new Array(numClasses).fill(0);
 		const fillRate: number[] = new Array(numClasses).fill(0);
 
+		let mostSamples = 0;
+		let failures = 0;
+
 		do {
+			if (this.samples.length > mostSamples) {
+				mostSamples = this.samples.length;
+				failures = 0;
+			} else {
+				failures++;
+			}
+
 			// pick next sample class
 			for (let i = 0; i < numClasses; ++i) fillRate[i] = ni[i] / Ni[i];
 			const c = fillRate.indexOf(Math.min(...fillRate));
@@ -147,7 +160,7 @@ export class HardDiskSampling extends Stippling {
 			}
 
 			this.onProgress();
-		} while (this.samples.length < settings.totalSamples);
+		} while (this.samples.length < settings.totalSamples && failures < MAX_FAILURES);
 	}
 
 	private acceptSample(s: Sample): boolean {
