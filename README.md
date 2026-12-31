@@ -70,6 +70,6 @@ These URL parameters choose what the page opens with:
 
 ## License
 
-[LGPL-3.0](LICENSE.txt). Copyright (c) 2013, Jose Esteve. Some files in `src/` carry a BSD license notice of their own.
+[MIT](LICENSE.txt). Copyright (c) 2013, Jose Esteve.
 
 The example picture, `docs/madonna.jpg`, is cropped and adjusted from [The Small Cowper Madonna](https://www.nga.gov/artworks/1196-small-cowper-madonna) by Raphael (c. 1505), from the National Gallery of Art, Washington (Widener Collection). It is in the public domain (CC0).
