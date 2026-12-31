@@ -123,12 +123,14 @@ export class HardDiskSampling extends Stippling {
                 fillRate[i] = ni[i] / Ni[i];
             const c = fillRate.indexOf(Math.min(...fillRate));
             let numAttempts = 0;
+            let accepted;
             let s;
             do {
                 s = { ...this.randomPosition(), c };
                 numAttempts++;
-            } while (numAttempts < settings.retries && !this.acceptSample(s));
-            if (numAttempts < settings.retries) {
+                accepted = this.acceptSample(s);
+            } while (!accepted && numAttempts < settings.retries);
+            if (accepted) {
                 this.addSample(s);
                 ni[s.c]++;
             }

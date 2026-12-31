@@ -80,13 +80,15 @@ export class Uniform extends Stippling {
         let numSamples = 0;
         do {
             let numAttempts = 0;
+            let accepted;
             let s;
             do {
                 s = { ...this.randomPosition(), c: 0 };
                 s.c = this.pickSampleColor(this.pixelX(s), this.pixelY(s));
                 numAttempts++;
-            } while (numAttempts < settings.retries && !this.acceptSample(s));
-            if (numAttempts < settings.retries)
+                accepted = this.acceptSample(s);
+            } while (!accepted && numAttempts < settings.retries);
+            if (accepted)
                 this.addSample(s); // otherwise the sample is considered lost
             this.onProgress();
         } while (numSamples++ < settings.totalSamples);
