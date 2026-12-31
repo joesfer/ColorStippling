@@ -113,10 +113,23 @@ export class HardDiskSampling extends Stippling {
 		return this.r[((y * this.imageWidth + x) * this.numClasses + classi) * this.numClasses + classj];
 	}
 
+	/** Share out the samples between the classes, in proportion to how many of each the image calls for */
+	private targetSamples(totalSamples: number): number[] {
+		const { imageWidth, imageHeight, numClasses } = this;
+		const crop = this.cropRegion ?? { x: 0, y: 0, width: 1, height: 1 };
+		const density: number[] = new Array(numClasses).fill(0);
+		for (let y = Math.trunc(crop.y * imageHeight); y < (crop.y + crop.height) * imageHeight; ++y) {
+			for (let x = Math.trunc(crop.x * imageWidth); x < (crop.x + crop.width) * imageWidth; ++x) {
+				for (let c = 0; c < numClasses; ++c) density[c] += 1.0 / this.minDistance(x, y, c, c) ** 2;
+			}
+		}
+		const total = density.reduce((sum, d) => sum + d, 0);
+		return density.map((d) => Math.round((totalSamples * d) / total));
+	}
+
 	override startStippling(): void {
 		const { numClasses, settings } = this;
-		// target num samples per class
-		const Ni: number[] = new Array(numClasses).fill(Math.trunc(settings.totalSamples / numClasses));
+		const Ni = this.targetSamples(settings.totalSamples);
 		const ni: number[] = new Array(numClasses).fill(0);
 		const fillRate: number[] = new Array(numClasses).fill(0);
 
@@ -132,7 +145,7 @@ export class HardDiskSampling extends Stippling {
 			}
 
 			// pick next sample class
-			for (let i = 0; i < numClasses; ++i) fillRate[i] = ni[i] / Ni[i];
+			for (let i = 0; i < numClasses; ++i) fillRate[i] = Ni[i] > 0 ? ni[i] / Ni[i] : Infinity;
 			const c = fillRate.indexOf(Math.min(...fillRate));
 
 			let numAttempts = 0;
