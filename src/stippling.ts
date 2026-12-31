@@ -156,8 +156,11 @@ export abstract class Stippling {
 		cell.splice(cell.indexOf(s), 1);
 	}
 
-	protected nearbySamples(x: number, y: number, radius: number): Sample[] {
-		const nearby: Sample[] = [];
+	/**
+	 * Whether any of the samples within a radius meets a condition. It stops at the first one, which matters where the
+	 * radius is infinite because the image has none of the color: every sample is within it.
+	 */
+	protected someNearbySample(x: number, y: number, radius: number, condition: (s: Sample) => boolean): boolean {
 		const cellSize = 1.0 / HASH_CELLS;
 		const cellSpan = Math.ceil(radius / cellSize);
 		const hashX = Math.trunc(x * HASH_CELLS);
@@ -169,11 +172,11 @@ export abstract class Stippling {
 					const dx = x - s.x;
 					const dy = y - s.y;
 					const d = dx * dx + dy * dy;
-					if (d <= radius2) nearby.push(s);
+					if (d <= radius2 && condition(s)) return true;
 				}
 			}
 		}
-		return nearby;
+		return false;
 	}
 
 	/** The samples that are too close to a new one */
