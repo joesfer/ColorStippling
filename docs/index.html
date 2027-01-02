@@ -10,14 +10,16 @@
 <body>
 	<main>
 		<form id="stipplingForm">
-			<fieldset>
-				<legend>Method</legend>
-				<label><input type="radio" name="method" value="harddisk" checked> Hard disk</label>
-				<label><input type="radio" name="method" value="uniform"> Uniform</label>
-			</fieldset>
+			<label>Method
+				<select id="method">
+					<option value="harddisk">Hard disk (Wei 2010)</option>
+					<option value="uniform">Uniform</option>
+				</select>
+			</label>
 			<label>Colours
 				<select id="basis">
 					<option value="cmyk">Inks: C M Y K</option>
+					<option value="cmy">Inks: C M Y</option>
 					<option value="black">Inks: black</option>
 					<option value="rgb">Lights: R G B</option>
 					<option value="rgbw">Lights: R G B, white</option>
@@ -25,7 +27,7 @@
 					<option value="white">Lights: white</option>
 				</select>
 			</label>
-			<label title="Distance between dots in the darkest areas, or the brightest ones with lights, in pixels of the image">Spacing <input type="number" id="spacing" min="0.1" step="any" value="0.6" required></label>
+			<label title="Distance between dots in the darkest areas, or the brightest ones with lights, in pixels of the image">Spacing <input type="number" id="spacing" min="0.1" step="any" value="1.15" required></label>
 			<div class="buttons">
 				<button type="button" id="browseSource">Open image…</button>
 				<button type="submit" id="go" class="primary">Go!</button>
@@ -38,9 +40,9 @@
 					<label>Show <select id="previewColor" title="Show the dots of a single colour"></select></label>
 					<label title="Radius of the dots, in pixels of the image">Dot size <input type="number" id="dotSize" min="0.1" max="50" step="any" value="0.9" required></label>
 					<label title="Drag over the result to place dots only in that region"><input type="checkbox" id="crop"> Crop region</label>
-					<label title="Dots to place, unless the image is full before">Samples <input type="number" id="totalSamples" min="12" max="10000000" value="1000000" required></label>
+					<label title="Dots to place, unless the image is full before">Samples <input type="number" id="totalSamples" min="12" max="10000000" value="3000000" required></label>
 					<label title="Attempts to place each dot before making room for it by removing others">Retries <input type="number" id="retries" min="1" value="30" required></label>
-					<label title="Pixels along the longest side of the image, which is scaled before placing the dots. More pixels take more dots">Image size <input type="number" id="imageSize" min="16" max="4000" value="900" required></label>
+					<label title="Pixels along the longest side of the image, which is scaled before placing the dots. More pixels take more dots">Image size <input type="number" id="imageSize" min="16" max="4000" value="600" required></label>
 					<label title="Pixels along the longest side">PNG size <input type="number" id="pngSize" min="16" max="8192" value="2400" required></label>
 				</div>
 			</details>

@@ -9,62 +9,46 @@ import { Stippling } from "./stippling.js";
  * Uniform sampling implementation.
  * This is a naive approach similar to single-class Dart Throwing where
  * only the distance between samples is considered. The class for each
- * sample generated is given by a random probability following the underlying
- * pixel's color density.
+ * sample generated is given by a random probability following how much
+ * of each color the underlying pixel has.
+ *
+ * It places as many samples of each class as HardDiskSampling with the same spacing.
  */
 export class Uniform extends Stippling {
-    source;
     /** Distance between samples at each pixel */
     r;
     constructor(source, basis, settings, random) {
         super(source, basis, settings, random);
-        this.source = source;
-        const { imageWidth, imageHeight } = this;
+        const { amounts, numClasses, imageWidth, imageHeight } = this;
         this.r = new Float64Array(imageWidth * imageHeight);
-        const pixelSize = 1.0 / imageWidth;
-        for (let i = 0; i < imageWidth * imageHeight; ++i) {
-            const dR = source.data[i * 4] / 255;
-            const dG = source.data[i * 4 + 1] / 255;
-            const dB = source.data[i * 4 + 2] / 255;
-            const dist = Math.sqrt(dR * dR + dG * dG + dB * dB);
-            const component = 1.0 / Math.max(0.0001, basis.additiveBlending ? dist : Math.sqrt(3) - dist);
-            this.r[i] = component * pixelSize * settings.spacing;
+        for (let i = 0; i < this.r.length; ++i) {
+            let total = 0;
+            for (let c = 0; c < numClasses; ++c)
+                total += amounts[i * numClasses + c];
+            this.r[i] = settings.spacing / (imageWidth * Math.sqrt(total));
         }
     }
     minDistance(x, y, _classi, _classj) {
         return this.r[y * this.imageWidth + x];
     }
-    /** Random class, more likely the closer its color is to that of the pixel */
+    /** Random class, more likely the more there is of its color in the pixel */
     pickSampleColor(x, y) {
-        const p = (y * this.imageWidth + x) * 4;
-        const [colR, colG, colB] = this.source.data.subarray(p, p + 3);
-        const distance = this.basis.colors.map((color) => {
-            const dR = color.r / 255 - colR / 255;
-            const dG = color.g / 255 - colG / 255;
-            const dB = color.b / 255 - colB / 255;
-            return Math.max(0.0001, Math.sqrt(dR * dR + dG * dG + dB * dB));
-        });
-        const M = distance.reduce((sum, d) => sum + d, 0);
+        const p = (y * this.imageWidth + x) * this.numClasses;
         let total = 0;
-        const cumulative = distance.map((d) => (total += M / d));
+        const cumulative = Array.from(this.amounts.subarray(p, p + this.numClasses), (amount) => (total += amount));
         const rnd = this.random.nextDouble() * total;
-        return cumulative.findIndex((d) => rnd <= d);
+        return Math.max(0, cumulative.findIndex((amount) => rnd < amount));
     }
     startStippling() {
         const { settings } = this;
-        do {
-            let numAttempts = 0;
-            let accepted;
-            let s;
-            do {
-                s = { ...this.randomPosition(), c: 0 };
+        const total = this.targetSamples(settings.totalSamples).reduce((sum, n) => sum + n, 0);
+        while (this.grid.numSamples < total && !this.isFull()) {
+            const s = { ...this.randomPosition(), c: 0 };
+            if (!this.isTooClose(s)) { // the distance is the same whatever its class
                 s.c = this.pickSampleColor(this.pixelX(s), this.pixelY(s));
-                numAttempts++;
-                accepted = !this.isTooClose(s);
-            } while (!accepted && numAttempts < settings.retries);
-            if (accepted)
-                this.addSample(s); // otherwise the sample is considered lost
+                this.addSample(s);
+            }
             this.onProgress();
-        } while (this.grid.numSamples < settings.totalSamples && !this.isFull());
+        }
     }
 }

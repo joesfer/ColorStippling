@@ -4,9 +4,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Bitmap } from "../src/bitmap.ts";
 import { COLOR_BASES } from "../src/colorBases.ts";
+import { separateColors } from "../src/colorSeparation.ts";
 import { toXml } from "../src/dataFile.ts";
 import { HardDiskSampling } from "../src/hardDiskSampling.ts";
-import { createColorBasisThumbnails, drawSamples, scaleDown, WHOLE_IMAGE } from "../src/preview.ts";
+import { encodeLight, LINEAR_LIGHT } from "../src/linearLight.ts";
+import { drawSamples, scaleDown, WHOLE_IMAGE } from "../src/preview.ts";
 import { Random } from "../src/random.ts";
 import type { Region, Sample } from "../src/stippling.ts";
 import { Uniform } from "../src/uniform.ts";
@@ -44,10 +46,13 @@ function compareWithRecorded(samples: Sample[], name: string): void {
 	assert.deepEqual(samples, readSamples(name));
 }
 
-function stipple(Method: typeof HardDiskSampling | typeof Uniform, image: string, basis: string,
-	totalSamples: number, spacing: number, cropRegion: Region | null = null) {
+const METHODS = [HardDiskSampling, Uniform];
+
+function stipple(Method: (typeof METHODS)[number], image: string | Bitmap, basis: string,
+	{ totalSamples = 1e6, spacing = 1.15 }, cropRegion: Region | null = null) {
 	const settings = { imageResizingFactor: 1, totalSamples, spacing, retries: 30 };
-	const stippling = new Method(readPpm(image), COLOR_BASES[basis], settings, new Random(1234));
+	const source = typeof image === "string" ? readPpm(image) : image;
+	const stippling = new Method(source, COLOR_BASES[basis], settings, new Random(1234));
 	stippling.cropRegion = cropRegion;
 	stippling.startStippling();
 	return stippling;
@@ -56,27 +61,27 @@ function stipple(Method: typeof HardDiskSampling | typeof Uniform, image: string
 const CROP: Region = { x: 0.2, y: 0.1, width: 0.5, height: 0.6 };
 
 test("Hard disk sampling places the recorded samples: CMYK, portrait image", () => {
-	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", 2000, 2.4);
+	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", { totalSamples: 2000, spacing: 2.4 });
 	compareWithRecorded(samples, "run_harddisk_cmyk.txt");
 });
 
 test("Hard disk sampling places the recorded samples: RGB, landscape image", () => {
-	const { samples } = stipple(HardDiskSampling, "landscape.ppm", "rgb", 900, 2.2);
+	const { samples } = stipple(HardDiskSampling, "landscape.ppm", "rgb", { totalSamples: 900, spacing: 2.2 });
 	compareWithRecorded(samples, "run_harddisk_rgb.txt");
 });
 
 test("Hard disk sampling places the recorded samples: crop region", () => {
-	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", 700, 2, CROP);
+	const { samples } = stipple(HardDiskSampling, "portrait.ppm", "cmyk", { totalSamples: 700, spacing: 2 }, CROP);
 	compareWithRecorded(samples, "run_harddisk_crop.txt");
 });
 
 test("Uniform sampling places the recorded samples: CMYK, portrait image", () => {
-	const { samples } = stipple(Uniform, "portrait.ppm", "cmyk", 2500, 1.5);
+	const { samples } = stipple(Uniform, "portrait.ppm", "cmyk", { totalSamples: 2500, spacing: 1.5 });
 	compareWithRecorded(samples, "run_uniform_cmyk.txt");
 });
 
 test("Uniform sampling places the recorded samples: RGB, landscape image, crop region", () => {
-	const { samples } = stipple(Uniform, "landscape.ppm", "rgb", 600, 1.5, CROP);
+	const { samples } = stipple(Uniform, "landscape.ppm", "rgb", { totalSamples: 600, spacing: 1.5 }, CROP);
 	compareWithRecorded(samples, "run_uniform_rgb_crop.txt");
 });
 
@@ -88,10 +93,10 @@ function twoColors(width: number, height: number, left: number[], right: number[
 }
 const flat = (width: number, height: number, color: number[]) => twoColors(width, height, color, color);
 
-for (const Method of [HardDiskSampling, Uniform]) {
+for (const Method of METHODS) {
 	for (const [image, basis] of [["portrait.ppm", "cmyk"], ["landscape.ppm", "rgb"]]) {
 		test(`${Method.name} keeps the distances in all directions: ${image}`, () => {
-			const stippling = stipple(Method, image, basis, 1e6, 3);
+			const stippling = stipple(Method, image, basis, { spacing: 3 });
 			const { samples, imageWidth, imageHeight } = stippling;
 			const minDistance = (a: Sample, b: Sample) =>
 				stippling.minDistance(Math.trunc(a.x * imageWidth), Math.trunc(a.y * imageHeight), a.c, b.c);
@@ -106,48 +111,58 @@ for (const Method of [HardDiskSampling, Uniform]) {
 	}
 
 	test(`${Method.name} places as many samples in a tall image as in a wide one`, () => {
-		const settings = { imageResizingFactor: 1, totalSamples: 1e6, spacing: 1, retries: 30 };
-		const [tall, wide] = [flat(20, 60, [90, 90, 90]), flat(60, 20, [90, 90, 90])].map((image) => {
-			const stippling = new Method(image, COLOR_BASES.cmyk, settings, new Random(1234));
-			stippling.startStippling();
-			return stippling.samples.length;
-		});
+		const [tall, wide] = [flat(20, 60, [90, 90, 90]), flat(60, 20, [90, 90, 90])]
+			.map((image) => stipple(Method, image, "cmyk", {}).samples.length);
 		assert.ok(Math.abs(tall / wide - 1) < 0.05, `${tall} and ${wide}`);
 	});
 }
 
+const countByColor = ({ samples, numClasses }: ReturnType<typeof stipple>) =>
+	Array.from({ length: numClasses }, (_, c) => samples.filter((s) => s.c === c).length);
+
+/** The value of a pixel that gives an amount of light */
+const pixel = (light: number) => Math.round(encodeLight(light));
+
 test("Hard disk sampling places each color as much as the image has of it", () => {
-	const count = (image: Bitmap) => {
-		const settings = { imageResizingFactor: 1, totalSamples: 1000, spacing: 1, retries: 30 };
-		const stippling = new HardDiskSampling(image, COLOR_BASES.rgb, settings, new Random(1234));
-		stippling.startStippling();
-		return [0, 1, 2].map((c) => stippling.samples.filter((s) => s.c === c).length);
-	};
+	const count = (image: Bitmap) => countByColor(stipple(HardDiskSampling, image, "rgb", { totalSamples: 1000 }));
 	assert.deepEqual(count(twoColors(60, 60, [255, 0, 0], [0, 255, 0])), [500, 500, 0]);
 	assert.deepEqual(count(flat(60, 60, [255, 0, 0])), [1000, 0, 0]);
-	// the number of dots grows with the square of the brightness, as the distance between them is its inverse
-	assert.deepEqual(count(twoColors(60, 60, [240, 0, 0], [0, 120, 0])), [800, 200, 0]);
+	const [red, green] = count(twoColors(60, 60, [pixel(0.8), 0, 0], [0, pixel(0.2), 0]));
+	assert.ok(Math.abs(red / green - 4) < 0.1, `${red} and ${green}`);
 });
 
-for (const Method of [HardDiskSampling, Uniform]) {
+for (const Method of METHODS) {
 	test(`${Method.name} stops when the image is full, even if a color doesn't fit anywhere`, () => {
 		const halfWhite = readPpm("portrait.ppm");
 		halfWhite.data.fill(255, halfWhite.data.length / 2);
 		const white = emptyBitmap(20, 30);
 		white.data.fill(255);
-		const settings = { imageResizingFactor: 1, totalSamples: 1e6, spacing: 4, retries: 30 };
 		for (const [image, cropRegion] of [[halfWhite, CROP], [white, null]] as const) {
-			const stippling = new Method(image, COLOR_BASES.cmyk, settings, new Random(1234));
-			stippling.cropRegion = cropRegion;
-			stippling.startStippling();
-			assert.ok(stippling.samples.length < settings.totalSamples);
+			const { samples } = stipple(Method, image, "cmyk", { spacing: 4 }, cropRegion);
+			assert.ok(samples.length < 1e6);
+			if (image === white) assert.equal(samples.length, 0);
 		}
 	});
 }
 
-test("The input image is converted to the color basis as recorded", () => {
-	const thumbnails = createColorBasisThumbnails(stipple(HardDiskSampling, "landscape.ppm", "rgb", 3, 2.2));
-	thumbnails.forEach((thumbnail, i) => assert.deepEqual(thumbnail, readPpm(`harddisk_rgb_input${i}.ppm`)));
+test("The amounts of each color add up to the color of the image", () => {
+	for (const [id, basis] of Object.entries(COLOR_BASES)) {
+		if (basis.colors.length === 1) continue;
+		const image = readPpm("landscape.ppm");
+		const amounts = separateColors(image, basis);
+		const numColors = basis.colors.length;
+		for (let p = 0; p < image.width * image.height; p++) {
+			(["r", "g", "b"] as const).forEach((band, i) => {
+				// what is left of the background by dots placed independently
+				const left = basis.colors.reduce((product, color, c) => {
+					const light = LINEAR_LIGHT[color[band]];
+					return product * (1 - amounts[p * numColors + c] * (basis.additiveBlending ? light : 1 - light));
+				}, 1);
+				const light = basis.additiveBlending ? 1 - left : left;
+				assert.ok(Math.abs(light - LINEAR_LIGHT[image.data[p * 4 + i]]) < 1e-5, id);
+			});
+		}
+	}
 });
 
 test("Dots are drawn with their area, whatever their position", () => {

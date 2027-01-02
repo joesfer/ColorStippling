@@ -6,6 +6,7 @@ import { HardDiskSampling } from "./hardDiskSampling.js";
 import { createColorBasisThumbnails } from "./preview.js";
 import { Random } from "./random.js";
 import { Uniform } from "./uniform.js";
+const METHODS = { harddisk: HardDiskSampling, uniform: Uniform };
 const UPDATE_MILLISECONDS = 250;
 const post = (message, transfer = []) => self.postMessage(message, { transfer });
 self.onmessage = ({ data }) => {
@@ -17,8 +18,7 @@ self.onmessage = ({ data }) => {
     }
 };
 function generateStippling({ method, source, basis, settings, cropRegion }) {
-    const Method = method === "uniform" ? Uniform : HardDiskSampling;
-    const stippling = new Method(source, COLOR_BASES[basis], settings, new Random());
+    const stippling = new METHODS[method](source, COLOR_BASES[basis], settings, new Random());
     stippling.cropRegion = cropRegion;
     post({ type: "thumbnails", thumbnails: createColorBasisThumbnails(stippling) });
     const postSamples = (finished) => {

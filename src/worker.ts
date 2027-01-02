@@ -3,10 +3,12 @@
  */
 import { COLOR_BASES } from "./colorBases.ts";
 import { HardDiskSampling } from "./hardDiskSampling.ts";
-import type { Request, Response } from "./messages.ts";
+import type { Method, Request, Response } from "./messages.ts";
 import { createColorBasisThumbnails } from "./preview.ts";
 import { Random } from "./random.ts";
 import { Uniform } from "./uniform.ts";
+
+const METHODS = { harddisk: HardDiskSampling, uniform: Uniform } satisfies Record<Method, unknown>;
 
 const UPDATE_MILLISECONDS = 250;
 
@@ -21,8 +23,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
 };
 
 function generateStippling({ method, source, basis, settings, cropRegion }: Request): void {
-	const Method = method === "uniform" ? Uniform : HardDiskSampling;
-	const stippling = new Method(source, COLOR_BASES[basis], settings, new Random());
+	const stippling = new METHODS[method](source, COLOR_BASES[basis], settings, new Random());
 	stippling.cropRegion = cropRegion;
 	post({ type: "thumbnails", thumbnails: createColorBasisThumbnails(stippling) });
 

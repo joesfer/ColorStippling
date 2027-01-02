@@ -2,8 +2,8 @@
  * The user interface
  *
  * The page can be opened in a given state through its URL, for instance to embed it in an article:
- *   ?method=uniform   sampling method: harddisk (default) or uniform
- *   ?basis=rgb        color basis: cmyk (default), rgb, rgbw, multi, white or black
+ *   ?method=harddisk  sampling method: harddisk (default) or uniform
+ *   ?basis=rgb        color basis: cmyk (default), cmy, black, rgb, rgbw, multi or white
  *   ?spacing=2        distance between samples, in pixels of the image
  */
 import { COLOR_BASES } from "./colorBases.js";
@@ -43,6 +43,7 @@ const resultCanvas = element("result");
 const resultFrame = element("resultFrame");
 const form = element("stipplingForm");
 const status = element("status");
+const methodList = element("method");
 const basisList = element("basis");
 const previewColor = element("previewColor");
 const dotSize = numberInput("dotSize");
@@ -89,13 +90,13 @@ function generateStippling() {
     const shape = (picture.width * picture.height) / longestSide ** 2; // 1 for a square
     const imageSize = Math.min(numberInput("imageSize").valueAsNumber, Math.sqrt(MAX_DISTANCES / shape) / numClasses);
     const request = {
-        method: new FormData(form).get("method"),
+        method: methodList.value,
         source: scalePicture(imageSize),
         basis,
         settings: {
             imageResizingFactor: imageSize / longestSide,
             totalSamples: numberInput("totalSamples").valueAsNumber,
-            spacing: spacing.valueAsNumber,
+            spacing: Number(spacing.value),
             retries: numberInput("retries").valueAsNumber,
         },
         cropRegion,
@@ -134,13 +135,21 @@ form.onsubmit = (event) => {
     else
         generateStippling();
 };
-for (const input of form.querySelectorAll('input[name="method"], #spacing, #totalSamples, #imageSize, #retries')) {
+for (const input of form.querySelectorAll('#spacing, #totalSamples, #imageSize, #retries')) {
     input.onchange = generateStippling;
 }
+methodList.onchange = () => {
+    updateMethod();
+    generateStippling();
+};
 basisList.onchange = () => {
     updateBasis();
     generateStippling();
 };
+/** Only some methods use the retries */
+function updateMethod() {
+    numberInput("retries").disabled = methodList.value !== "harddisk";
+}
 function updateBasis() {
     const { colors } = COLOR_BASES[basisList.value];
     previewColor.replaceChildren(new Option("All", ""), ...colors.map(({ name }, c) => new Option(name, String(c))));
@@ -325,13 +334,14 @@ saveXmlButton.onclick = () => {
 };
 // ---------------------------------------------------------------- Start
 const parameters = new URLSearchParams(location.search);
-if (parameters.get("method") === "uniform") {
-    form.querySelector('input[value="uniform"]').checked = true;
-}
+const methodParameter = parameters.get("method") ?? "";
+if ([...methodList.options].some(({ value }) => value === methodParameter))
+    methodList.value = methodParameter;
 if (Object.hasOwn(COLOR_BASES, parameters.get("basis") ?? ""))
     basisList.value = parameters.get("basis");
 if (Number(parameters.get("spacing")) > 0)
     spacing.value = parameters.get("spacing");
+updateMethod();
 updateBasis();
 try {
     goButton.disabled = true;

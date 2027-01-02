@@ -63,32 +63,22 @@ export function scaleDown({ width, height, data }, factor) {
     return { ...small, data: pixels };
 }
 const THUMBNAIL_SIZE = 64;
-/** The input image converted to the color basis: how much of each color there is in it */
-export function createColorBasisThumbnails(stippling) {
-    const { imageWidth, imageHeight, basis, settings } = stippling;
+/** The input image converted to the color basis: how much of each color there is in it, as if it was printed on its own */
+export function createColorBasisThumbnails({ imageWidth, imageHeight, basis, amounts, numClasses }) {
     const scaleFactor = Math.max(4, Math.ceil(Math.min(imageWidth, imageHeight) / THUMBNAIL_SIZE));
     const width = Math.max(1, Math.trunc(imageWidth / scaleFactor));
     const height = Math.max(1, Math.trunc(imageHeight / scaleFactor));
     return basis.colors.map((color, c) => {
-        const hdrBitmap = new Float64Array(width * height);
-        for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-                const distance = stippling.minDistance(x * scaleFactor, y * scaleFactor, c, c);
-                hdrBitmap[y * width + x] = Math.log10(distance / settings.spacing + 1);
-            }
+        const data = new Uint8ClampedArray(width * height * 4).fill(255);
+        for (let i = 0; i < width * height; ++i) {
+            const x = (i % width) * scaleFactor;
+            const y = Math.trunc(i / width) * scaleFactor;
+            const amount = amounts[(y * imageWidth + x) * numClasses + c];
+            [color.r, color.g, color.b].forEach((value, band) => {
+                const light = LINEAR_LIGHT[value];
+                data[i * 4 + band] = encodeLight(basis.additiveBlending ? light * amount : 1 - (1 - light) * amount);
+            });
         }
-        // spread the brightness between the 10th and 90th percentiles, leaving out the pixels
-        // without any of the color, where the distance is infinite
-        const histogram = hdrBitmap.filter(Number.isFinite).sort();
-        const min = histogram[Math.trunc(histogram.length * 0.1)] ?? 0;
-        const max = Math.max(histogram[Math.trunc(histogram.length * 0.9)] ?? 0, min + 1e-4);
-        const data = new Uint8ClampedArray(width * height * 4);
-        hdrBitmap.forEach((value, i) => {
-            const b = 1.0 - Math.max(0.0, Math.min(1.0, (value - min) / (max - min)));
-            const blend = (value) => Math.trunc(basis.additiveBlending ? value * b : 255 - (255 - value) * b);
-            data.set([blend(color.r), blend(color.g), blend(color.b)], i * 4);
-            data[i * 4 + 3] = 255;
-        });
         return { width, height, data };
     });
 }

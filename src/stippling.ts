@@ -6,6 +6,7 @@
 */
 
 import type { Bitmap } from "./bitmap.ts";
+import { separateColors } from "./colorSeparation.ts";
 import type { Random } from "./random.ts";
 import { NONE, SampleGrid, type Cells } from "./sampleGrid.ts";
 
@@ -31,7 +32,7 @@ export interface StipplingSettings {
 	imageResizingFactor: number;
 	/** Number of stippling samples to place. There will be fewer if the image fills up before. */
 	totalSamples: number;
-	/** Distance between samples, in pixels of the image, where it has the most of their color */
+	/** Distance between samples, in pixels of the image, where it has the most of their color. */
 	spacing: number;
 	/** Number of attempts for random placing of each new sample before we give up and force it by removing existing samples */
 	retries: number;
@@ -62,20 +63,25 @@ export interface Region {
 	height: number;
 }
 
+/**
+ * The part of the area that the disks of each class cover once it has all of its samples. It's less than what fits, which
+ * takes very long to fill up. Wei uses the same: 0.67^2 of the densest packing there is, which is 0.907.
+ */
+const TARGET_PACKING = 0.67 ** 2 * 0.907;
+
 /** Positions are picked, and the samples nearby looked for, by the cells of a grid of HASH_CELLS x HASH_CELLS */
 const HASH_CELLS = 100;
 /** The samples are kept in smaller cells, which these many times fit across a cell. It has to be a power of two. */
 const SUBDIVISIONS = 4;
 
 /**
- * The image is full when trying this many samples more... The number has to be large because it doesn't grow steadily:
- * the hard disk method sometimes removes many samples at once, to make room for one in a lighter area.
+ * The image is full when trying as many samples as there are already, and at least these many, ... The number has to be
+ * large because it doesn't grow steadily: the hard disk method sometimes removes many samples at once, to make room for
+ * one in a lighter area.
  */
 const FULL_TRIES = 100000;
-/** ...increases the number of samples by less than this part of it... */
-const FULL_INCREASE = 0.1;
-/** ...and by less than this part of the tries. Otherwise, with over a million samples it would always look full. */
-const FULL_ACCEPTANCE = 0.6;
+/** ...increases the number of samples by less than this part of it */
+const FULL_INCREASE = 0.003;
 
 /**
  * Base class from which the stippling methods derive.
@@ -94,6 +100,8 @@ export abstract class Stippling {
 	/** Height of the image in widths, the unit of the distances */
 	readonly aspect: number;
 	protected readonly random: Random;
+	/** How much of each color there has to be at each pixel, from 0 to 1. See separateColors() */
+	readonly amounts: Float32Array;
 
 	protected readonly grid = new SampleGrid(HASH_CELLS * SUBDIVISIONS);
 	/**
@@ -101,6 +109,8 @@ export abstract class Stippling {
 	 * one too, above all in light areas, where a single dot rules out a large space.
 	 */
 	private lastInTheWay: Int32Array;
+	/** For isTooClose(): the distances from a new sample to those of each class */
+	private squaredDistances: Float64Array;
 	/** For isFull(): the samples tried since the last time it counted them, and how many there were then */
 	private numTries = 0;
 	private numSamplesBefore = 0;
@@ -111,8 +121,10 @@ export abstract class Stippling {
 		this.imageHeight = source.height;
 		this.aspect = source.height / source.width;
 		this.basis = basis;
+		this.amounts = separateColors(source, basis);
 		this.settings = settings;
 		this.random = random;
+		this.squaredDistances = new Float64Array(basis.colors.length);
 		this.lastInTheWay = new Int32Array(HASH_CELLS * HASH_CELLS * basis.colors.length).fill(NONE);
 	}
 
@@ -151,6 +163,21 @@ export abstract class Stippling {
 		return Math.trunc(s.y * this.imageHeight);
 	}
 
+	/** How many samples of each class the image calls for, or the same proportions of them if they are more than the maximum */
+	protected targetSamples(maximum: number): number[] {
+		const { imageWidth, numClasses } = this;
+		const pixels = this.cropPixels();
+		const targets: number[] = new Array(numClasses).fill(0);
+		const scale = (4 * TARGET_PACKING) / (Math.PI * this.settings.spacing ** 2);
+		for (let y = pixels.top; y < pixels.bottom; ++y) {
+			for (let x = pixels.left; x < pixels.right; ++x) {
+				for (let c = 0; c < numClasses; ++c) targets[c] += scale * this.amounts[(y * imageWidth + x) * numClasses + c];
+			}
+		}
+		const total = targets.reduce((sum, n) => sum + n, 0);
+		return targets.map((n) => Math.round(n * Math.min(1, maximum / total || 0)));
+	}
+
 	/** Random position for a new sample */
 	protected randomPosition(): { x: number; y: number } {
 		const { random, cropRegion } = this;
@@ -172,11 +199,22 @@ export abstract class Stippling {
 
 	/** Whether to stop because hardly any more samples fit. To be called once for each new sample, placed or not. */
 	protected isFull(): boolean {
-		if (++this.numTries < FULL_TRIES) return false;
+		if (++this.numTries < Math.max(FULL_TRIES, this.grid.numSamples)) return false;
 		const increase = this.grid.numSamples - this.numSamplesBefore;
 		this.numTries = 0;
 		this.numSamplesBefore = this.grid.numSamples;
-		return increase <= this.grid.numSamples * FULL_INCREASE && increase < FULL_TRIES * FULL_ACCEPTANCE;
+		return increase <= this.grid.numSamples * FULL_INCREASE;
+	}
+
+	/** The pixels of the crop region, or the whole image. The last column and row aren't included. */
+	protected cropPixels(): Cells {
+		const crop = this.cropRegion ?? { x: 0, y: 0, width: 1, height: 1 };
+		return {
+			left: Math.trunc(crop.x * this.imageWidth),
+			right: Math.min(this.imageWidth, Math.ceil((crop.x + crop.width) * this.imageWidth)),
+			top: Math.trunc(crop.y * this.imageHeight),
+			bottom: Math.min(this.imageHeight, Math.ceil((crop.y + crop.height) * this.imageHeight)),
+		};
 	}
 
 	/** The part of the grid within a distance from a point, in image widths */
@@ -191,14 +229,27 @@ export abstract class Stippling {
 		};
 	}
 
-	/** Whether there is a sample too close to a new one, which only takes into account the distances at the new one */
-	protected isTooClose(s: Sample): boolean {
+	/**
+	 * Whether there is a sample too close to a new one, which only takes into account the distances at the new one.
+	 * @param reach Whether a single sample is too close for any new one within this distance of it, in the same pixel
+	 */
+	protected isTooClose(s: Sample, reach = 0): boolean {
 		const { grid } = this;
 		const sx = this.pixelX(s);
 		const sy = this.pixelY(s);
-		const isInTheWay = (i: number) => this.distance(s, i) <= this.minDistance(sx, sy, s.c, grid.c[i]);
+		// this runs millions of times, so it compares the squares of the distances, worked out once for each class
+		const { aspect, numClasses, squaredDistances } = this;
+		for (let c = 0; c < numClasses; ++c) {
+			const distance = this.minDistance(sx, sy, s.c, c) - reach;
+			squaredDistances[c] = distance > 0 ? distance * distance : -1;
+		}
+		const isInTheWay = (i: number) => {
+			const dx = s.x - grid.x[i];
+			const dy = (s.y - grid.y[i]) * aspect;
+			return dx * dx + dy * dy <= squaredDistances[grid.c[i]];
+		};
 
-		const slot = (Math.trunc(s.y * HASH_CELLS) * HASH_CELLS + Math.trunc(s.x * HASH_CELLS)) * this.numClasses + s.c;
+		const slot = (Math.trunc(s.y * HASH_CELLS) * HASH_CELLS + Math.trunc(s.x * HASH_CELLS)) * numClasses + s.c;
 		const last = this.lastInTheWay[slot];
 		if (last !== NONE && !grid.isRemoved(last) && isInTheWay(last)) return true;
 

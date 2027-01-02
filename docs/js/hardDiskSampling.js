@@ -10,40 +10,27 @@ import { Stippling } from "./stippling.js";
  * their own class, and also, to a lesser extent, from those of the other classes.
  *
  * "Multi-Class Blue Noise Sampling", Li-Yi Wei, SIGGRAPH 2010
+ * https://www.liyiwei.org/papers/noise-sig10/, with its source code at https://github.com/1iyiwei/noise
+ *
+ * As there, the number of samples of each class is proportional to how much of it the image has. That makes the area
+ * covered by the dots proportional too, as long as they don't overlap. In two things it's simpler than his program: a
+ * new sample only takes into account the distances at its own position, instead of the average with those at the other
+ * one, and it makes room for a sample after a few attempts, instead of thousands.
  */
 export class HardDiskSampling extends Stippling {
     /** Distance between classes i and j at pixel x, y. See minDistance() for the order of the elements. */
     r;
     constructor(source, basis, settings, random) {
         super(source, basis, settings, random);
-        const { imageWidth, imageHeight, numClasses } = this;
+        const { amounts, imageWidth, imageHeight, numClasses } = this;
         this.r = new Float32Array(imageWidth * imageHeight * numClasses * numClasses);
         const rDiag = new Array(numClasses).fill(0);
-        const pixelSize = 1.0 / imageWidth;
+        const spacing = settings.spacing / imageWidth;
         for (let y = 0; y < imageHeight; ++y) {
             for (let x = 0; x < imageWidth; ++x) {
-                const p = (y * imageWidth + x) * 4;
-                const colR = source.data[p] / 255;
-                const colG = source.data[p + 1] / 255;
-                const colB = source.data[p + 2] / 255;
-                for (let c = 0; c < numClasses; ++c) {
-                    const color = basis.colors[c];
-                    let component;
-                    if (basis.additiveBlending) {
-                        const dR = (color.r / 255) * colR;
-                        const dG = (color.g / 255) * colG;
-                        const dB = (color.b / 255) * colB;
-                        component = 1.0 / Math.max(Number.MIN_VALUE, Math.sqrt(dR * dR + dG * dG + dB * dB));
-                    }
-                    else {
-                        const dR = (1.0 - color.r / 255) * colR;
-                        const dG = (1.0 - color.g / 255) * colG;
-                        const dB = (1.0 - color.b / 255) * colB;
-                        const dist = Math.sqrt(dR * dR + dG * dG + dB * dB);
-                        component = 1.0 / Math.max(Number.MIN_VALUE, 1.0 - dist);
-                    }
-                    rDiag[c] = component * pixelSize * settings.spacing;
-                }
+                const p = (y * imageWidth + x) * numClasses;
+                for (let c = 0; c < numClasses; ++c)
+                    rDiag[c] = spacing / Math.sqrt(amounts[p + c]);
                 this.buildRMatrix(rDiag, x, y);
             }
         }
@@ -75,29 +62,15 @@ export class HardDiskSampling extends Stippling {
     minDistance(x, y, classi, classj) {
         return this.r[((y * this.imageWidth + x) * this.numClasses + classi) * this.numClasses + classj];
     }
-    /** Share out the samples between the classes, in proportion to how many of each the image calls for */
-    targetSamples(totalSamples) {
-        const { imageWidth, imageHeight, numClasses } = this;
-        const crop = this.cropRegion ?? { x: 0, y: 0, width: 1, height: 1 };
-        const density = new Array(numClasses).fill(0);
-        for (let y = Math.trunc(crop.y * imageHeight); y < (crop.y + crop.height) * imageHeight; ++y) {
-            for (let x = Math.trunc(crop.x * imageWidth); x < (crop.x + crop.width) * imageWidth; ++x) {
-                for (let c = 0; c < numClasses; ++c)
-                    density[c] += 1.0 / this.minDistance(x, y, c, c) ** 2;
-            }
-        }
-        const total = density.reduce((sum, d) => sum + d, 0);
-        return density.map((d) => Math.round((totalSamples * d) / total));
-    }
     startStippling() {
         const { numClasses, settings } = this;
         const Ni = this.targetSamples(settings.totalSamples);
+        const total = Ni.reduce((sum, n) => sum + n, 0);
+        /** The average distance within each class. One that is further apart than another can make room among it. */
+        const averageDistance = Ni.map((n) => 1 / Math.sqrt(n));
         const ni = new Array(numClasses).fill(0);
         const fillRate = new Array(numClasses).fill(0);
-        // Making room for a sample in a light area can leave a hole in a dark one. When the image is full, stop doing it, and
-        // go on until it's full again, to fill the holes.
-        let makingRoom = true;
-        do {
+        while (this.grid.numSamples < total && !this.isFull()) {
             // pick next sample class
             for (let i = 0; i < numClasses; ++i)
                 fillRate[i] = Ni[i] > 0 ? ni[i] / Ni[i] : Infinity;
@@ -110,31 +83,23 @@ export class HardDiskSampling extends Stippling {
                 numAttempts++;
                 accepted = !this.isTooClose(s);
             } while (!accepted && numAttempts < settings.retries);
+            if (!accepted && this.minDistance(this.pixelX(s), this.pixelY(s), c, c) <= 0.1) { // a larger radius affects too many samples
+                // make room for the sample, if the ones in conflict are easier to place
+                const conflict = this.getConflictSamples(s, (i) => {
+                    const other = this.grid.c[i];
+                    return averageDistance[other] < averageDistance[c] && fillRate[other] >= fillRate[c];
+                });
+                for (const i of conflict ?? []) {
+                    ni[this.grid.c[i]]--;
+                    this.grid.remove(i);
+                }
+                accepted = conflict !== null;
+            }
             if (accepted) {
                 this.addSample(s);
-                ni[s.c]++;
-            }
-            else if (makingRoom) {
-                const r = this.minDistance(this.pixelX(s), this.pixelY(s), s.c, s.c);
-                if (r <= 0.1) { // a larger radius affects too many samples
-                    // make room for the sample, if the ones in conflict are easier to place
-                    const conflict = this.getConflictSamples(s, (i) => this.grid.radius[i] < r && fillRate[this.grid.c[i]] >= fillRate[s.c]);
-                    if (conflict) {
-                        for (const i of conflict) {
-                            ni[this.grid.c[i]]--;
-                            this.grid.remove(i);
-                        }
-                        this.addSample(s);
-                        ni[s.c]++;
-                    }
-                }
+                ni[c]++;
             }
             this.onProgress();
-            if (this.isFull()) {
-                if (!makingRoom)
-                    break;
-                makingRoom = false;
-            }
-        } while (this.grid.numSamples < settings.totalSamples);
+        }
     }
 }

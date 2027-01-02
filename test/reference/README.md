@@ -3,7 +3,7 @@
 The tests compare the results with the files in `../fixtures`, of two kinds:
 
 - `run_*.txt` are the dots that the current code places. They only tell whether a change has altered the results. After changing them on purpose, record them again with `RECORD=1 npm test`, and check in the page that the pictures look right. What the methods promise, such as the distances between dots or how many there are of each colour, has its own tests.
-- The rest come from the original C# program: the source images (`portrait.ppm` and `landscape.ppm`), a set of dots (`harddisk_cmyk.txt`), the XML file made from it, and an input converted to the color basis. The code still converts and saves the same as that program, but it places and draws the dots differently.
+- The rest come from the original C# program: the source images (`portrait.ppm` and `landscape.ppm`), a set of dots (`harddisk_cmyk.txt`) and the XML file made from it. The code still saves the same file as that program, but it places and draws the dots differently.
 
 In the branch `original-2013-behaviour`, all of the files come from the C# program, and the code there places the same dots.
 
@@ -24,7 +24,6 @@ mcs -r:System.Drawing -r:System.Xml -out:reference.exe Harness.cs double/*.cs
 cd ../fixtures
 run="mono ../reference/reference.exe"
 $run portrait.ppm harddisk cmyk 2000 2.4 - harddisk_cmyk
-$run landscape.ppm harddisk rgb 900 2.2 - harddisk_rgb
 ```
 
 Each run writes the samples as text, two drawings of them, the input converted to the color basis, and an XML file with the first three samples. Only the files that the tests read are kept.

@@ -2,8 +2,8 @@
  * The user interface
  *
  * The page can be opened in a given state through its URL, for instance to embed it in an article:
- *   ?method=uniform   sampling method: harddisk (default) or uniform
- *   ?basis=rgb        color basis: cmyk (default), rgb, rgbw, multi, white or black
+ *   ?method=harddisk  sampling method: harddisk (default) or uniform
+ *   ?basis=rgb        color basis: cmyk (default), cmy, black, rgb, rgbw, multi or white
  *   ?spacing=2        distance between samples, in pixels of the image
  */
 import { COLOR_BASES } from "./colorBases.ts";
@@ -49,6 +49,7 @@ const resultCanvas = element<HTMLCanvasElement>("result");
 const resultFrame = element("resultFrame");
 const form = element<HTMLFormElement>("stipplingForm");
 const status = element("status");
+const methodList = element<HTMLSelectElement>("method");
 const basisList = element<HTMLSelectElement>("basis");
 const previewColor = element<HTMLSelectElement>("previewColor");
 const dotSize = numberInput("dotSize");
@@ -101,13 +102,13 @@ function generateStippling(): void {
 	const shape = (picture.width * picture.height) / longestSide ** 2; // 1 for a square
 	const imageSize = Math.min(numberInput("imageSize").valueAsNumber, Math.sqrt(MAX_DISTANCES / shape) / numClasses);
 	const request: Request = {
-		method: new FormData(form).get("method") as Method,
+		method: methodList.value as Method,
 		source: scalePicture(imageSize),
 		basis,
 		settings: {
 			imageResizingFactor: imageSize / longestSide,
 			totalSamples: numberInput("totalSamples").valueAsNumber,
-			spacing: spacing.valueAsNumber,
+			spacing: Number(spacing.value),
 			retries: numberInput("retries").valueAsNumber,
 		},
 		cropRegion,
@@ -143,13 +144,22 @@ form.onsubmit = (event) => {
 	if (cancelStippling) finishStippling(`Stopped at ${dotCount()}`);
 	else generateStippling();
 };
-for (const input of form.querySelectorAll<HTMLInputElement>('input[name="method"], #spacing, #totalSamples, #imageSize, #retries')) {
+for (const input of form.querySelectorAll<HTMLInputElement>('#spacing, #totalSamples, #imageSize, #retries')) {
 	input.onchange = generateStippling;
 }
+methodList.onchange = () => {
+	updateMethod();
+	generateStippling();
+};
 basisList.onchange = () => {
 	updateBasis();
 	generateStippling();
 };
+
+/** Only some methods use the retries */
+function updateMethod(): void {
+	numberInput("retries").disabled = methodList.value !== "harddisk";
+}
 
 function updateBasis(): void {
 	const { colors } = COLOR_BASES[basisList.value];
@@ -344,11 +354,11 @@ saveXmlButton.onclick = () => {
 // ---------------------------------------------------------------- Start
 
 const parameters = new URLSearchParams(location.search);
-if (parameters.get("method") === "uniform") {
-	form.querySelector<HTMLInputElement>('input[value="uniform"]')!.checked = true;
-}
+const methodParameter = parameters.get("method") ?? "";
+if ([...methodList.options].some(({ value }) => value === methodParameter)) methodList.value = methodParameter;
 if (Object.hasOwn(COLOR_BASES, parameters.get("basis") ?? "")) basisList.value = parameters.get("basis")!;
 if (Number(parameters.get("spacing")) > 0) spacing.value = parameters.get("spacing")!;
+updateMethod();
 updateBasis();
 
 try {

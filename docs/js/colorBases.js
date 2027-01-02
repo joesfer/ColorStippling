@@ -17,6 +17,7 @@ const VIOLET = color("Violet", 238, 130, 238);
 export const COLOR_BASES = {
     rgb: { additiveBlending: true, colors: [RED, LIME, BLUE] },
     rgbw: { additiveBlending: true, colors: [RED, LIME, BLUE, WHITE] },
+    cmy: { additiveBlending: false, colors: [CYAN, MAGENTA, YELLOW] },
     cmyk: { additiveBlending: false, colors: [CYAN, MAGENTA, YELLOW, BLACK] },
     multi: {
         additiveBlending: true,
