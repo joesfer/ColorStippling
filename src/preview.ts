@@ -6,6 +6,7 @@
 */
 
 import type { Bitmap } from "./bitmap.ts";
+import { encodeLight, LINEAR_LIGHT } from "./linearLight.ts";
 import type { ColorBasis, Region, Sample, Stippling } from "./stippling.ts";
 
 export interface PreviewOptions {
@@ -28,42 +29,56 @@ export function drawSamples(
 ): void {
 	const { width, height, data } = bmp;
 	const { additiveBlending, colors } = basis;
-	const radius = (1.0 / previewWindow.width) * dotSizeMultiplier;
-	const brushSize = Math.trunc(2 * radius);
-	const center = Math.trunc(brushSize / 2);
+	const radius = dotSizeMultiplier / previewWindow.width;
 
 	data.fill(additiveBlending ? 0 : 255);
 	for (let i = 3; i < data.length; i += 4) data[i] = 255;
 
 	/** Lights add up, and inks filter the light that the ones below let through */
-	const blend = (foreground: number, background: number) =>
-		additiveBlending ? Math.min(255, foreground + background) : Math.trunc((foreground * background) / 255);
-
-	function drawPixel(x: number, y: number, c: number): void {
-		if (x < 0 || x >= width || y < 0 || y >= height) return;
-		const i = (y * width + x) * 4;
-		data[i] = blend(colors[c].r, data[i]);
-		data[i + 1] = blend(colors[c].g, data[i + 1]);
-		data[i + 2] = blend(colors[c].b, data[i + 2]);
+	function blend(foreground: number, background: number): number {
+		if (foreground === 0) return additiveBlending ? background : 0;
+		if (foreground === 255) return additiveBlending ? 255 : background;
+		const [a, b] = [LINEAR_LIGHT[foreground], LINEAR_LIGHT[background]];
+		return Math.round(encodeLight(additiveBlending ? Math.min(1, a + b) : a * b));
 	}
 
 	for (const smp of samples) {
 		if (previewClass !== null && smp.c !== previewClass) continue;
-		if (smp.x < previewWindow.x || smp.x >= previewWindow.x + previewWindow.width) continue;
-		if (smp.y < previewWindow.y || smp.y >= previewWindow.y + previewWindow.height) continue;
-
-		const x = Math.trunc(((smp.x - previewWindow.x) / previewWindow.width) * width);
-		const y = Math.trunc(((smp.y - previewWindow.y) / previewWindow.height) * height);
-		if (brushSize <= 1) {
-			drawPixel(x, y, smp.c);
-			continue;
-		}
-		for (let dy = -center; dy < brushSize - center; ++dy) {
-			for (let dx = -center; dx < brushSize - center; ++dx) {
-				if (dx * dx + dy * dy <= radius * radius) drawPixel(x + dx, y + dy, smp.c);
+		const { r, g, b } = colors[smp.c];
+		const centerX = ((smp.x - previewWindow.x) / previewWindow.width) * width;
+		const centerY = ((smp.y - previewWindow.y) / previewWindow.height) * height;
+		// the pixels with their center in the dot. On average they have the area of the dot, and with it its tone
+		const bottom = Math.min(height - 1, Math.floor(centerY + radius - 0.5));
+		for (let y = Math.max(0, Math.ceil(centerY - radius - 0.5)); y <= bottom; ++y) {
+			const halfWidth = Math.sqrt(radius * radius - (y + 0.5 - centerY) ** 2);
+			const right = Math.min(width - 1, Math.floor(centerX + halfWidth - 0.5));
+			for (let x = Math.max(0, Math.ceil(centerX - halfWidth - 0.5)); x <= right; ++x) {
+				const i = (y * width + x) * 4;
+				data[i] = blend(r, data[i]);
+				data[i + 1] = blend(g, data[i + 1]);
+				data[i + 2] = blend(b, data[i + 2]);
 			}
 		}
 	}
+}
+
+/**
+ * An image some whole number of times smaller. Each pixel has the average light of the ones it replaces. Browsers average
+ * the values of the pixels instead, which makes dots on white look darker than they are.
+ */
+export function scaleDown({ width, height, data }: Bitmap, factor: number): Bitmap {
+	const small = { width: Math.trunc(width / factor), height: Math.trunc(height / factor) };
+	const light = new Float32Array(small.width * small.height * 3);
+	for (let y = 0; y < small.height * factor; ++y) {
+		for (let x = 0; x < small.width * factor; ++x) {
+			const from = (y * width + x) * 4;
+			const to = (Math.trunc(y / factor) * small.width + Math.trunc(x / factor)) * 3;
+			for (let band = 0; band < 3; ++band) light[to + band] += LINEAR_LIGHT[data[from + band]];
+		}
+	}
+	const pixels = new Uint8ClampedArray(small.width * small.height * 4).fill(255);
+	light.forEach((sum, i) => (pixels[Math.trunc(i / 3) * 4 + (i % 3)] = encodeLight(sum / (factor * factor))));
+	return { ...small, data: pixels };
 }
 
 const THUMBNAIL_SIZE = 64;

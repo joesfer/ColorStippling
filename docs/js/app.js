@@ -8,13 +8,13 @@
  */
 import { COLOR_BASES } from "./colorBases.js";
 import { toXml } from "./dataFile.js";
-import { drawSamples, WHOLE_IMAGE } from "./preview.js";
+import { drawSamples, scaleDown, WHOLE_IMAGE } from "./preview.js";
 import { toSamples } from "./stippling.js";
 const MAX_DISTANCES = 2 ** 27; // distances between classes to keep in memory for the whole image, 4 bytes each
 const SAMPLE_PICTURE = "madonna.jpg";
 /**
  * The dots are drawn on an image at least this large, in pixels, and then scaled down to the size they are shown at.
- * Otherwise they would be one or two pixels wide, and their size would depend on how it is rounded.
+ * Otherwise they would be one or two pixels wide, without room for their shape.
  */
 const MIN_DRAWING_SIZE = 2000;
 const MAX_SHOWN_SIZE = 1200; // of the result in the page, in CSS pixels along the longest side
@@ -114,7 +114,8 @@ function generateStippling() {
                 break;
             case "samples":
                 samples = toSamples(response.samples);
-                requestDrawing();
+                if (response.finished || performance.now() > nextUpdate)
+                    requestDrawing();
                 if (response.finished)
                     finishStippling(`${dotCount()} in ${((performance.now() - start) / 1000).toFixed(1)} s`);
                 else
@@ -185,25 +186,20 @@ function resultSize(longestSide) {
     return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 /**
- * Draw the samples on an image that can be scaled down to the given size, in pixels along the longest side. The size of
- * the dots is relative to the image, so the result looks the same at any size.
+ * Draw the samples on an image of the given size, in pixels along the longest side. The size of the dots is relative to
+ * the image, so the result looks the same at any size.
  */
 function drawDots(size, previewWindow, previewClass) {
-    const { width, height } = resultSize(size * Math.ceil(MIN_DRAWING_SIZE / size));
-    const image = new ImageData(width, height);
-    const dotSizeMultiplier = dotSize.valueAsNumber * (width / lastRequest.source.width);
+    const { width, height } = resultSize(size);
+    const scale = Math.ceil(MIN_DRAWING_SIZE / size);
+    const image = new ImageData(width * scale, height * scale);
+    const dotSizeMultiplier = dotSize.valueAsNumber * (image.width / lastRequest.source.width);
     drawSamples(samples, COLOR_BASES[lastRequest.basis], image, { dotSizeMultiplier, previewWindow, previewClass });
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext("2d").putImageData(image, 0, 0);
+    canvas.getContext("2d").putImageData(toImageData(scaleDown(image, scale)), 0, 0);
     return canvas;
-}
-/** Copy the dots to a canvas, scaled to its size. The scaling that CSS does skips pixels, which draws patterns over them. */
-function copyDots(dots, canvas) {
-    const g = canvas.getContext("2d");
-    g.imageSmoothingQuality = "high";
-    g.drawImage(dots, 0, 0, canvas.width, canvas.height);
 }
 /** Size to show the result at, in CSS pixels: it fits in the page */
 function shownSize() {
@@ -216,9 +212,14 @@ function drawResult() {
         return;
     const { width, height } = shownSize();
     const previewClass = previewColor.value === "" ? null : Number(previewColor.value);
+    const start = performance.now();
     resultImage = drawDots(Math.round(Math.max(width, height) * devicePixelRatio), previewWindow, previewClass);
     showResult();
+    const end = performance.now();
+    nextUpdate = end + 3 * (end - start);
 }
+/** When to show more of the samples being placed. Drawing takes a quarter of the time at most, so that the page responds. */
+let nextUpdate = 0;
 let drawingRequest = 0;
 /** Draw the result in the next frame, once, no matter how many times it is requested before */
 function requestDrawing() {
@@ -232,11 +233,10 @@ new ResizeObserver(requestDrawing).observe(resultFrame);
 function showResult() {
     if (!resultImage)
         return;
-    const { width, height } = shownSize();
-    resultCanvas.width = Math.max(1, Math.round(width * devicePixelRatio));
-    resultCanvas.height = Math.max(1, Math.round(height * devicePixelRatio));
-    resultCanvas.style.width = `${width}px`;
-    copyDots(resultImage, resultCanvas);
+    resultCanvas.width = resultImage.width;
+    resultCanvas.height = resultImage.height;
+    resultCanvas.style.width = `${resultImage.width / devicePixelRatio}px`;
+    resultCanvas.getContext("2d").drawImage(resultImage, 0, 0);
     if (cropRegion) {
         const x = ((cropRegion.x - previewWindow.x) / previewWindow.width) * resultCanvas.width;
         const y = ((cropRegion.y - previewWindow.y) / previewWindow.height) * resultCanvas.height;
@@ -316,11 +316,7 @@ cropCheckBox.onchange = () => {
 savePngButton.onclick = () => {
     if (!form.reportValidity())
         return;
-    const size = numberInput("pngSize").valueAsNumber;
-    const canvas = document.createElement("canvas");
-    Object.assign(canvas, resultSize(size));
-    copyDots(drawDots(size, WHOLE_IMAGE, null), canvas);
-    canvas.toBlob((blob) => blob && download(blob, "stippling.png"));
+    drawDots(numberInput("pngSize").valueAsNumber, WHOLE_IMAGE, null).toBlob((blob) => blob && download(blob, "stippling.png"));
 };
 saveXmlButton.onclick = () => {
     const { basis, settings } = lastRequest;

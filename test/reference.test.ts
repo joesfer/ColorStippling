@@ -6,7 +6,7 @@ import type { Bitmap } from "../src/bitmap.ts";
 import { COLOR_BASES } from "../src/colorBases.ts";
 import { toXml } from "../src/dataFile.ts";
 import { HardDiskSampling } from "../src/hardDiskSampling.ts";
-import { createColorBasisThumbnails, drawSamples, WHOLE_IMAGE } from "../src/preview.ts";
+import { createColorBasisThumbnails, drawSamples, scaleDown, WHOLE_IMAGE } from "../src/preview.ts";
 import { Random } from "../src/random.ts";
 import type { Region, Sample } from "../src/stippling.ts";
 import { Uniform } from "../src/uniform.ts";
@@ -145,25 +145,37 @@ for (const Method of [HardDiskSampling, Uniform]) {
 	});
 }
 
-for (const basis of ["cmyk", "rgb"]) {
-	test(`Samples are drawn as recorded: ${basis}`, () => {
-		const samples = readSamples(`harddisk_${basis}.txt`);
-		const { width, height } = readPpm(basis === "cmyk" ? "portrait.ppm" : "landscape.ppm");
-		const all = emptyBitmap(width, height);
-		drawSamples(samples, COLOR_BASES[basis], all, { dotSizeMultiplier: 1.5, previewWindow: WHOLE_IMAGE, previewClass: null });
-		assert.deepEqual(all, readPpm(`harddisk_${basis}.ppm`));
-
-		const expected = readPpm(`harddisk_${basis}_zoom.ppm`);
-		const zoomed = emptyBitmap(expected.width, expected.height);
-		const previewWindow = { x: 0.25, y: 0.3, width: 0.4, height: 0.4 };
-		drawSamples(samples, COLOR_BASES[basis], zoomed, { dotSizeMultiplier: 1.5, previewWindow, previewClass: 1 });
-		assert.deepEqual(zoomed, expected);
-	});
-}
-
 test("The input image is converted to the color basis as recorded", () => {
 	const thumbnails = createColorBasisThumbnails(stipple(HardDiskSampling, "landscape.ppm", "rgb", 3, 2.2));
 	thumbnails.forEach((thumbnail, i) => assert.deepEqual(thumbnail, readPpm(`harddisk_rgb_input${i}.ppm`)));
+});
+
+test("Dots are drawn with their area, whatever their position", () => {
+	const samples = Array.from({ length: 400 }, (_, i) => ({ x: ((i % 20) + 0.5 + i / 1000) / 21, y: (Math.trunc(i / 20) + 0.5 + i / 900) / 21, c: 0 }));
+	for (const radius of [0.8, 2, 3.3]) {
+		const drawing = emptyBitmap(210, 210);
+		drawSamples(samples, COLOR_BASES.black, drawing, { dotSizeMultiplier: radius, previewWindow: WHOLE_IMAGE, previewClass: null });
+		const area = drawing.data.filter((value, i) => i % 4 === 0 && value === 0).length / samples.length;
+		assert.ok(Math.abs(area / (Math.PI * radius ** 2) - 1) < 0.03, `${area} for a radius of ${radius}`);
+	}
+});
+
+test("Inks filter light, lights add up, and only the chosen color and part of the image are drawn", () => {
+	const at = (basis: string, samples: Sample[], options = {}) => {
+		const drawing = emptyBitmap(10, 10);
+		drawSamples(samples, COLOR_BASES[basis], drawing, { dotSizeMultiplier: 3, previewWindow: WHOLE_IMAGE, previewClass: null, ...options });
+		return [...drawing.data.subarray(55 * 4, 55 * 4 + 3)];
+	};
+	const both = [{ x: 0.55, y: 0.55, c: 0 }, { x: 0.55, y: 0.55, c: 1 }];
+	assert.deepEqual(at("cmyk", both), [0, 0, 255]);
+	assert.deepEqual(at("rgb", both), [255, 255, 0]);
+	assert.deepEqual(at("rgb", both, { previewClass: 1 }), [0, 255, 0]);
+	assert.deepEqual(at("rgb", both, { previewWindow: { x: 0.7, y: 0.7, width: 0.2, height: 0.2 }, dotSizeMultiplier: 0.5 }), [0, 0, 0]);
+});
+
+test("An image is scaled down by averaging its light", () => {
+	const halfWhite = twoColors(2, 2, [255, 255, 255], [0, 0, 0]);
+	assert.deepEqual([...scaleDown(halfWhite, 2).data], [188, 188, 188, 255]);
 });
 
 test("The XML file has the recorded structure and values", () => {
