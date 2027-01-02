@@ -4,7 +4,7 @@ import type { Region, StipplingSettings } from "./stippling.ts";
 /** Messages between the page (app.ts) and the worker that does the heavy lifting (worker.ts) */
 
 /** Sampling methods, by the id that the page's URL uses */
-export type Method = "harddisk" | "uniform";
+export type Method = "overlapaware" | "harddisk" | "uniform";
 
 export interface Request {
 	method: Method;

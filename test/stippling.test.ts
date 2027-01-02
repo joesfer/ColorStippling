@@ -8,6 +8,7 @@ import { separateColors } from "../src/colorSeparation.ts";
 import { toXml } from "../src/dataFile.ts";
 import { HardDiskSampling } from "../src/hardDiskSampling.ts";
 import { encodeLight, LINEAR_LIGHT } from "../src/linearLight.ts";
+import { OverlapAwareSampling } from "../src/overlapAwareSampling.ts";
 import { drawSamples, scaleDown, WHOLE_IMAGE } from "../src/preview.ts";
 import { Random } from "../src/random.ts";
 import type { Region, Sample } from "../src/stippling.ts";
@@ -46,11 +47,11 @@ function compareWithRecorded(samples: Sample[], name: string): void {
 	assert.deepEqual(samples, readSamples(name));
 }
 
-const METHODS = [HardDiskSampling, Uniform];
+const METHODS = [OverlapAwareSampling, HardDiskSampling, Uniform];
 
 function stipple(Method: (typeof METHODS)[number], image: string | Bitmap, basis: string,
-	{ totalSamples = 1e6, spacing = 1.15 }, cropRegion: Region | null = null) {
-	const settings = { imageResizingFactor: 1, totalSamples, spacing, retries: 30 };
+	{ totalSamples = 1e6, spacing = 1.15, dotRadius = 0.9 }, cropRegion: Region | null = null) {
+	const settings = { imageResizingFactor: 1, totalSamples, spacing, dotRadius, retries: 30 };
 	const source = typeof image === "string" ? readPpm(image) : image;
 	const stippling = new Method(source, COLOR_BASES[basis], settings, new Random(1234));
 	stippling.cropRegion = cropRegion;
@@ -75,6 +76,16 @@ test("Hard disk sampling places the recorded samples: crop region", () => {
 	compareWithRecorded(samples, "run_harddisk_crop.txt");
 });
 
+test("Overlap-aware sampling places the recorded samples: CMYK, portrait image", () => {
+	const { samples } = stipple(OverlapAwareSampling, "portrait.ppm", "cmyk", { dotRadius: 2.5 });
+	compareWithRecorded(samples, "run_overlapaware_cmyk.txt");
+});
+
+test("Overlap-aware sampling places the recorded samples: RGB, landscape image, crop region", () => {
+	const { samples } = stipple(OverlapAwareSampling, "landscape.ppm", "rgb", { dotRadius: 2 }, CROP);
+	compareWithRecorded(samples, "run_overlapaware_rgb_crop.txt");
+});
+
 test("Uniform sampling places the recorded samples: CMYK, portrait image", () => {
 	const { samples } = stipple(Uniform, "portrait.ppm", "cmyk", { totalSamples: 2500, spacing: 1.5 });
 	compareWithRecorded(samples, "run_uniform_cmyk.txt");
@@ -96,7 +107,7 @@ const flat = (width: number, height: number, color: number[]) => twoColors(width
 for (const Method of METHODS) {
 	for (const [image, basis] of [["portrait.ppm", "cmyk"], ["landscape.ppm", "rgb"]]) {
 		test(`${Method.name} keeps the distances in all directions: ${image}`, () => {
-			const stippling = stipple(Method, image, basis, { spacing: 3 });
+			const stippling = stipple(Method, image, basis, { spacing: 3, dotRadius: 2.5 });
 			const { samples, imageWidth, imageHeight } = stippling;
 			const minDistance = (a: Sample, b: Sample) =>
 				stippling.minDistance(Math.trunc(a.x * imageWidth), Math.trunc(a.y * imageHeight), a.c, b.c);
@@ -131,6 +142,58 @@ test("Hard disk sampling places each color as much as the image has of it", () =
 	assert.ok(Math.abs(red / green - 4) < 0.1, `${red} and ${green}`);
 });
 
+/** The average light of the dots of an image, leaving out its edges */
+function averageLight(stippling: ReturnType<typeof stipple>, dotRadius: number): number[] {
+	const scale = 8;
+	const { imageWidth: width, imageHeight: height, samples, basis } = stippling;
+	const drawing = emptyBitmap(width * scale, height * scale);
+	drawSamples(samples, basis, drawing, { dotSizeMultiplier: dotRadius * scale, previewWindow: WHOLE_IMAGE, previewClass: null });
+	const { data } = scaleDown(drawing, scale);
+	const total = [0, 0, 0];
+	const margin = 8;
+	for (let y = margin; y < height - margin; y++) {
+		for (let x = margin; x < width - margin; x++) {
+			for (let band = 0; band < 3; band++) total[band] += LINEAR_LIGHT[data[(y * width + x) * 4 + band]];
+		}
+	}
+	return total.map((sum) => sum / ((width - 2 * margin) * (height - 2 * margin)));
+}
+
+for (const basis of ["cmy", "cmyk", "rgb", "rgbw"]) {
+	test(`Overlap-aware sampling gives the light of the image, in all tones: ${basis}`, () => {
+		for (const light of [[0.05, 0.05, 0.05], [0.2, 0.2, 0.2], [0.5, 0.5, 0.5], [0.9, 0.9, 0.9], [0.88, 0.4, 0.12]]) {
+			const color = light.map(pixel);
+			const average = averageLight(stipple(OverlapAwareSampling, flat(90, 90, color), basis, {}), 0.9);
+			average.forEach((value, band) => assert.ok(Math.abs(value - light[band]) < 0.035, `${light} gives ${average}`));
+		}
+	});
+}
+
+test("Overlap-aware sampling gives the same room to colors with almost the same density", () => {
+	// C, M and Y differ by 1% in each half, and swap places
+	const image = twoColors(160, 80, [pixel(0.215), pixel(0.22), pixel(0.225)], [pixel(0.225), pixel(0.22), pixel(0.215)]);
+	const { samples } = stipple(OverlapAwareSampling, image, "cmy", {});
+	for (const isLeft of [true, false]) {
+		const [cyan, , yellow] = [0, 1, 2].map((c) => samples.filter((s) => s.c === c && s.x < 0.5 === isLeft).length);
+		assert.ok(Math.abs(cyan / yellow - 1) < 0.05, `${cyan} and ${yellow}`);
+	}
+});
+
+test("Overlap-aware sampling leaves no room for any more samples", () => {
+	const stippling = stipple(OverlapAwareSampling, "portrait.ppm", "cmyk", { dotRadius: 2.5 });
+	const { samples, imageWidth, imageHeight, numClasses } = stippling;
+	const random = new Random(5);
+	let fits = 0;
+	const tries = 5000;
+	for (let i = 0; i < tries; i++) {
+		const [x, y, c] = [random.nextDouble(), random.nextDouble(), random.next(numClasses)];
+		const [px, py] = [Math.trunc(x * imageWidth), Math.trunc(y * imageHeight)];
+		if (stippling.minDistance(px, py, c, c) === Infinity) continue;
+		if (samples.every((s) => Math.hypot(s.x - x, ((s.y - y) * imageHeight) / imageWidth) > stippling.minDistance(px, py, c, s.c))) fits++;
+	}
+	assert.ok(fits <= tries * 0.001, `${fits} of ${tries}`);
+});
+
 for (const Method of METHODS) {
 	test(`${Method.name} stops when the image is full, even if a color doesn't fit anywhere`, () => {
 		const halfWhite = readPpm("portrait.ppm");
@@ -138,7 +201,7 @@ for (const Method of METHODS) {
 		const white = emptyBitmap(20, 30);
 		white.data.fill(255);
 		for (const [image, cropRegion] of [[halfWhite, CROP], [white, null]] as const) {
-			const { samples } = stipple(Method, image, "cmyk", { spacing: 4 }, cropRegion);
+			const { samples } = stipple(Method, image, "cmyk", { spacing: 4, dotRadius: 3 }, cropRegion);
 			assert.ok(samples.length < 1e6);
 			if (image === white) assert.equal(samples.length, 0);
 		}

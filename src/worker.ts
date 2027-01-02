@@ -4,11 +4,12 @@
 import { COLOR_BASES } from "./colorBases.ts";
 import { HardDiskSampling } from "./hardDiskSampling.ts";
 import type { Method, Request, Response } from "./messages.ts";
+import { OverlapAwareSampling } from "./overlapAwareSampling.ts";
 import { createColorBasisThumbnails } from "./preview.ts";
 import { Random } from "./random.ts";
 import { Uniform } from "./uniform.ts";
 
-const METHODS = { harddisk: HardDiskSampling, uniform: Uniform } satisfies Record<Method, unknown>;
+const METHODS = { overlapaware: OverlapAwareSampling, harddisk: HardDiskSampling, uniform: Uniform } satisfies Record<Method, unknown>;
 
 const UPDATE_MILLISECONDS = 250;
 

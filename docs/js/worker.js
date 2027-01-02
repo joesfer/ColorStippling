@@ -3,10 +3,11 @@
  */
 import { COLOR_BASES } from "./colorBases.js";
 import { HardDiskSampling } from "./hardDiskSampling.js";
+import { OverlapAwareSampling } from "./overlapAwareSampling.js";
 import { createColorBasisThumbnails } from "./preview.js";
 import { Random } from "./random.js";
 import { Uniform } from "./uniform.js";
-const METHODS = { harddisk: HardDiskSampling, uniform: Uniform };
+const METHODS = { overlapaware: OverlapAwareSampling, harddisk: HardDiskSampling, uniform: Uniform };
 const UPDATE_MILLISECONDS = 250;
 const post = (message, transfer = []) => self.postMessage(message, { transfer });
 self.onmessage = ({ data }) => {

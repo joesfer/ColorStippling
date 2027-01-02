@@ -32,8 +32,10 @@ export interface StipplingSettings {
 	imageResizingFactor: number;
 	/** Number of stippling samples to place. There will be fewer if the image fills up before. */
 	totalSamples: number;
-	/** Distance between samples, in pixels of the image, where it has the most of their color. */
+	/** Distance between samples, in pixels of the image, where it has the most of their color. OverlapAwareSampling works it out. */
 	spacing: number;
+	/** Radius that the dots will be drawn with, in pixels of the image */
+	dotRadius: number;
 	/** Number of attempts for random placing of each new sample before we give up and force it by removing existing samples */
 	retries: number;
 }

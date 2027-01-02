@@ -2,12 +2,33 @@
 
 Turns images into dots of a few pure colours, which mix in the eye to give the colours of the image. The dots are spread as blue noise: evenly, without visible patterns, and closer together where the image has more of their colour. It runs in the browser: **[live demo](https://joesfer.github.io/ColorStippling/)**.
 
-The branch [`original-2013-behaviour`](https://github.com/joesfer/ColorStippling/tree/original-2013-behaviour) places the same dots as the first version of this program, with less accurate colours.
+The branch [`original-2013-behaviour`](https://github.com/joesfer/ColorStippling/tree/original-2013-behaviour) places the same dots as the first version of this program, with different colours.
 
-There are two methods to compare:
+There are three methods to compare:
 
-- **Hard disk** keeps the dots evenly spread both within each colour and across all of them. To make room for a new dot, it can remove others. It is the method in "Multi-Class Blue Noise Sampling", by Li-Yi Wei (SIGGRAPH 2010).
-- **Uniform** only looks at the distance to the nearest dot, and picks the colour of each at random, favouring those closest to the image. It is simpler and faster, but dots of the same colour clump together.
+- **Uniform** keeps every dot the same distance from the others, whatever their colour, and picks the colour of each at random, by how much of it the image has. It is the simplest and fastest, but dots of the same colour clump together.
+- **Hard disk** keeps the dots evenly spread both within each colour and across all of them. To make room for a new dot, it can remove others. It is the method in ["Multi-Class Blue Noise Sampling"](https://www.liyiwei.org/papers/noise-sig10/), by Li-Yi Wei (SIGGRAPH 2010).
+- **Overlap-aware** is based on Wei's method, and tuned for stippling, where dots have to overlap to give dark colours. It gives the most accurate colours.
+
+## How the overlap-aware method differs from Wei's
+
+Wei places points, and the number of each colour follows the image. Dots have a size, and once they overlap, twice as many don't cover twice the area. So this method:
+
+- works out the distance between dots of a colour from the area they have to cover, including how much they overlap
+- keeps the same distance between any two different colours. Wei ranks the colours by density, and where two are almost equal, which one comes first changes how much room they get. That gives false edges in greys
+- fades that distance out where dots overlap, between 0.75 and 0.25 times their diameter
+- places dots until no more fit, and never removes any
+
+Keeping colours apart has a price: it leaves each colour less evenly spread than it would be on its own. That is worth it in pale colours, where each dot can be seen, and not in dark ones, where they merge. The fading is that trade-off. The range was chosen by comparing results, and isn't derived from anything.
+
+The average colour error, seen from afar (CIEDE2000, lower is better), with cyan, magenta and yellow inks and dots of radius 0.9:
+
+| | 13 test images | 5 larger photos |
+|---|---|---|
+| Wei's method | 17.4 | 18.8 |
+| Overlap-aware | 4.0 | 3.6 |
+
+Wei's method wasn't made for dots this large. These figures come from prototypes of both methods, with a more patient version of Wei's than the one here.
 
 The dots can be inks, which darken white paper, or lights, which add up over a black background.
 
@@ -31,10 +52,13 @@ npm run build    # compiles src/ into docs/js/
 
 | File in `src/` | |
 |---|---|
-| `stippling.ts` | What both methods share: finding the samples near a new one, and telling when the image is full |
+| `stippling.ts` | What all methods share: how much there is of each colour: finding the samples near a new one, and telling when the image is full |
 | `sampleGrid.ts` | The samples, in a grid that finds the ones in an area quickly |
-| `hardDiskSampling.ts` | Hard disk method |
 | `uniform.ts` | Uniform method |
+| `hardDiskSampling.ts` | Hard disk method |
+| `overlapAwareSampling.ts` | Overlap-aware method |
+| `dotCoverage.ts` | The distance between dots that covers a given area |
+| `colorSeparation.ts`, `linearLight.ts` | How much of each colour gives the light of a pixel |
 | `colorBases.ts` | The sets of colours to choose from |
 | `preview.ts` | Drawing the dots, and the small images of how much there is of each colour |
 | `dataFile.ts` | Saving the dots as XML |
@@ -47,31 +71,33 @@ npm run build    # compiles src/ into docs/js/
 - "Crop region", in "More settings", places dots only in the part of the image that you drag over.
 - It ends when the image is full, or when it has placed the number of dots in "Samples". You can stop it and save the result at any time.
 
-The dots don't appear evenly: light areas fill up first and dark ones last, or the other way around with lights. A run that ends before the image is full has grey shadows and pale colours. The last dots take the longest, because they are placed at random and there is hardly any space left. So the image counts as full when 100,000 tries increase the number of dots by less than 10%, and fewer than 60% of them find room. The hard disk method then stops removing dots, and goes on until the image is full again, to fill the holes they left.
+The overlap-aware method takes a few seconds. The hard disk one takes about a minute at the initial settings, and several with an "Image size" of 900: the last dots take the longest, because they are placed at random and there is hardly any space left. It stops when it has placed as many dots as the method asks for, or when as many tries as there are dots, and at least 100,000, add less than 0.3% more. A run that is stopped before has grey shadows and pale colours.
 
-"Spacing" and "Dot size" are measured in pixels of the image, once scaled so that its longest side has the pixels in "Image size". The size of the result in the page, or in the PNG file, doesn't change how it looks. For finer detail, lower "Spacing" and "Dot size" together, which takes more dots and more time.
+"Spacing" and "Dot size" are measured in pixels of the image, once scaled so that its longest side has the pixels in "Image size". The size of the result in the page, or in the PNG file, doesn't change how it looks. For finer detail, raise "Image size", which takes more dots and more time.
+
+"Spacing" is for the uniform and hard disk methods. Pale colours are accurate when it is 1.28 times the "Dot size", as it is at first. The overlap-aware method works out the distances from the "Dot size" alone, so changing it places the dots again.
 
 The hard disk method stores the distances between every pair of colours for each pixel. To keep them within 512 MB, the page makes the image smaller if it has to, for instance with an "Image size" above 960 and 12 colours.
 
 ## Limitations
 
-- The result has more contrast than the picture: the darkest areas become solid black with inks, and the brightest ones solid colours with lights.
-- Black ink on its own leaves the areas lighter than a middle grey empty, because the hard disk method only places black dots where the image is dark. The coloured inks reach almost up to white.
-- With 12 colours or with white lights, the result is too bright at the initial settings, as the lights add up. A larger "Spacing", such as 1.4, or a smaller "Dot size" keeps more of the colours.
-- The uniform method gives greyer colours, as it picks some dots of every colour everywhere.
+- Colours are worked out for ideal inks and lights: cyan ink, for instance, stops all of the red light and nothing else. Printing with real ones would need their measured colours.
+- The uniform and hard disk methods don't make up for the overlap of the dots, so their dark colours are too light and lose their hue.
+- Detail smaller than the distance between dots is lost, above all in pale areas.
+- With 12 colours the result is slightly too bright.
 
 ## Embedding the page
 
 These URL parameters choose what the page opens with:
 
-- `?method=harddisk` or `?method=uniform`
-- `?basis=cmyk` or `black` for inks, and `rgb`, `rgbw`, `multi` (12 colours) or `white` for lights
-- `?spacing=0.6`, the distance between dots
+- `?method=overlapaware`, `harddisk` or `uniform`
+- `?basis=cmyk`, `cmy` or `black` for inks, and `rgb`, `rgbw`, `multi` (12 colours) or `white` for lights
+- `?spacing=1.15`, the distance between dots, for `harddisk` and `uniform`
 
 "Save PNG" and "Save XML" download files, which a sandboxed iframe blocks unless its `sandbox` attribute includes `allow-downloads`:
 
 ```html
-<iframe src="https://joesfer.github.io/ColorStippling/?method=harddisk&basis=cmyk" width="100%" height="700"
+<iframe src="https://joesfer.github.io/ColorStippling/?method=overlapaware&basis=cmyk" width="100%" height="700"
 	sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"></iframe>
 ```
 

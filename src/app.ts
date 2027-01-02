@@ -2,9 +2,9 @@
  * The user interface
  *
  * The page can be opened in a given state through its URL, for instance to embed it in an article:
- *   ?method=harddisk  sampling method: harddisk (default) or uniform
+ *   ?method=harddisk  sampling method: overlapaware (default), harddisk or uniform
  *   ?basis=rgb        color basis: cmyk (default), cmy, black, rgb, rgbw, multi or white
- *   ?spacing=2        distance between samples, in pixels of the image
+ *   ?spacing=2        distance between samples, in pixels of the image, for harddisk and uniform
  */
 import { COLOR_BASES } from "./colorBases.ts";
 import { toXml } from "./dataFile.ts";
@@ -109,6 +109,7 @@ function generateStippling(): void {
 			imageResizingFactor: imageSize / longestSide,
 			totalSamples: numberInput("totalSamples").valueAsNumber,
 			spacing: Number(spacing.value),
+			dotRadius: dotSize.valueAsNumber,
 			retries: numberInput("retries").valueAsNumber,
 		},
 		cropRegion,
@@ -156,8 +157,9 @@ basisList.onchange = () => {
 	generateStippling();
 };
 
-/** Only some methods use the retries */
+/** Only some methods use the spacing and the retries */
 function updateMethod(): void {
+	spacing.disabled = methodList.value === "overlapaware";
 	numberInput("retries").disabled = methodList.value !== "harddisk";
 }
 
@@ -254,7 +256,12 @@ function requestDrawing(): void {
 	cancelAnimationFrame(drawingRequest);
 	drawingRequest = requestAnimationFrame(drawResult);
 }
-dotSize.oninput = requestDrawing;
+dotSize.oninput = () => {
+	if (lastRequest?.method !== "overlapaware") requestDrawing();
+};
+dotSize.onchange = () => {
+	if (methodList.value === "overlapaware") generateStippling(); // it places the dots according to their size
+};
 previewColor.onchange = requestDrawing;
 new ResizeObserver(requestDrawing).observe(resultFrame);
 
