@@ -10,12 +10,12 @@ There are three methods to compare:
 - **Hard disk** keeps the dots evenly spread both within each colour and across all of them. To make room for a new dot, it can remove others. It is the method in ["Multi-Class Blue Noise Sampling"](https://www.liyiwei.org/papers/noise-sig10/), by Li-Yi Wei (SIGGRAPH 2010).
 - **Overlap-aware** is based on Wei's method, and tuned for stippling, where dots have to overlap to give dark colours. It gives the most accurate colours.
 
-## How the overlap-aware method differs from Wei's
+## How the overlap-aware method builds on Wei's
 
-Wei places points, and the number of each colour follows the image. Dots have a size, and once they overlap, twice as many don't cover twice the area. So this method:
+Wei's method places points, and the number of each colour follows the image. In stippling those points are dots: they have a size, and once they overlap, twice as many don't cover twice the area. So this method:
 
 - works out the distance between dots of a colour from the area they have to cover, including how much they overlap
-- keeps the same distance between any two different colours. Wei ranks the colours by density, and where two are almost equal, which one comes first changes how much room they get. That gives false edges in greys
+- keeps the same distance between any two different colours, which Wei's own code has as an option for patterns of constant density. The original goes through the colours in order of density, which looks after the rare ones. But where two are almost equal, as in greys, their order changes how much room they get
 - fades that distance out where dots overlap, between 0.75 and 0.25 times their diameter
 - places dots until no more fit, and never removes any
 
@@ -29,7 +29,7 @@ The average colour error, seen from afar (CIEDE2000 after a blur of 1.7 dot widt
 | Hard disk | 12.1 | 13.3 |
 | Overlap-aware | 4.1 | 3.9 |
 
-Wei's method was made for points, and not for dots this large.
+These figures are about large dots that overlap, which isn't what Wei's method was designed for.
 
 ## Running it
 
