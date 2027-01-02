@@ -21,16 +21,15 @@ Wei places points, and the number of each colour follows the image. Dots have a 
 
 Keeping colours apart has a price: it leaves each colour less evenly spread than it would be on its own. That is worth it in pale colours, where each dot can be seen, and not in dark ones, where they merge. The fading is that trade-off. The range was chosen by comparing results, and isn't derived from anything.
 
-The average colour error, seen from afar (CIEDE2000, lower is better), with cyan, magenta and yellow inks and dots of radius 0.9:
+The average colour error, seen from afar (CIEDE2000 after a blur of 1.7 dot widths, lower is better), with cyan, magenta, yellow and black inks at the initial settings:
 
-| | 13 test images | 5 larger photos |
+| | 13 test images | 5 larger pictures |
 |---|---|---|
-| Wei's method | 17.4 | 18.8 |
-| Overlap-aware | 4.0 | 3.6 |
+| Uniform | 18.9 | 18.9 |
+| Hard disk | 12.1 | 13.3 |
+| Overlap-aware | 4.1 | 3.9 |
 
-Wei's method wasn't made for dots this large. These figures come from prototypes of both methods, with a more patient version of Wei's than the one here.
-
-The dots can be inks, which darken white paper, or lights, which add up over a black background.
+Wei's method was made for points, and not for dots this large.
 
 ## Running it
 
