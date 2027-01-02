@@ -7,10 +7,12 @@ import { Stippling } from "./stippling.js";
 const FADE_START = 0.25;
 const FADE_END = 0.75;
 /**
- * Colours that keep their distance from each other leave less room for each of them: their disks cover 0.42 of the area
- * instead of 0.537. This is how much is lost when they do so completely, and how fast it grows until then. Both measured.
+ * Colours that keep their distance from each other can't be packed as tightly as a single one. This is the part of the
+ * samples that don't fit when they do so completely, and how fast it grows until then. It also depends on how mixed they
+ * are: there is no loss with a single colour, and all of it from when two samples picked at random are as likely to have
+ * different colours as the same one. It was measured for 16 mixes of up to three colours, and is within 0.025 of them.
  */
-const SHARED_PACKING_LOSS = 0.117 / 0.537;
+const SHARED_PACKING_LOSS = 0.195;
 const SHARED_PACKING_EXPONENT = 3.5;
 /** Darts to throw all over the image, as a multiple of the samples expected, before looking for the gaps left */
 const DARTS_PER_SAMPLE = 1;
@@ -46,18 +48,22 @@ export class OverlapAwareSampling extends Stippling {
         const radius = settings.dotRadius / imageWidth;
         for (let p = 0; p < imageWidth * imageHeight; ++p) {
             let density = 0;
+            let squaredDensities = 0;
             for (let c = 0; c < numClasses; ++c) {
                 const distance = radius * distanceForCoverage(amounts[p * numClasses + c]);
                 this.distances[p * stride + c] = distance;
-                density += 1 / (distance * distance);
+                density += distance ** -2;
+                squaredDensities += distance ** -4;
             }
             if (density === 0)
                 continue;
             // making up for the lost room brings the samples closer, which changes how much is lost
             const unionDistance = 1 / Math.sqrt(density);
+            const chanceOfDifferentColors = 1 - squaredDensities / density ** 2;
+            const maximumLoss = SHARED_PACKING_LOSS * Math.min(1, 2 * chanceOfDifferentColors);
             let scale = 1;
             for (let i = 0; i < 12; ++i) {
-                const loss = SHARED_PACKING_LOSS * fade((unionDistance * scale) / (2 * radius)) ** SHARED_PACKING_EXPONENT;
+                const loss = maximumLoss * fade((unionDistance * scale) / (2 * radius)) ** SHARED_PACKING_EXPONENT;
                 scale = (scale + Math.sqrt(1 - loss)) / 2;
             }
             for (let c = 0; c < numClasses; ++c)

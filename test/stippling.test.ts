@@ -169,6 +169,17 @@ for (const basis of ["cmy", "cmyk", "rgb", "rgbw"]) {
 	});
 }
 
+test("Overlap-aware sampling gives the light of the image when there is a single color, or hardly any of the others", () => {
+	for (const [basis, light] of [
+		["black", [0.3, 0.3, 0.3]], ["black", [0.7, 0.7, 0.7]], ["white", [0.3, 0.3, 0.3]],
+		["cmy", [1, 0.7, 1]], ["cmy", [1, 0.2, 1]], ["cmy", [0.97, 0.6, 1]], ["cmy", [1, 0.6, 0.6]],
+	] as const) {
+		const color = light.map(pixel);
+		const average = averageLight(stipple(OverlapAwareSampling, flat(90, 90, color), basis, {}), 0.9);
+		average.forEach((value, band) => assert.ok(Math.abs(value - light[band]) < 0.025, `${basis}: ${light} gives ${average}`));
+	}
+});
+
 test("Overlap-aware sampling gives the same room to colors with almost the same density", () => {
 	// C, M and Y differ by 1% in each half, and swap places
 	const image = twoColors(160, 80, [pixel(0.215), pixel(0.22), pixel(0.225)], [pixel(0.225), pixel(0.22), pixel(0.215)]);
