@@ -42,6 +42,7 @@ canvas { display: block; max-width: 100%; height: auto; background: white; }
 figure { margin: 0; }
 figcaption { color: var(--muted); font-size: 12px; }
 #result { cursor: move; }
+#result.comparing { cursor: ew-resize; touch-action: pan-y; }
 #result.cropping { cursor: crosshair; touch-action: none; }
 
 @media (max-width: 640px) {

@@ -68,6 +68,7 @@ npm run build    # compiles src/ into docs/js/
 ## Using the page
 
 - Drag over the result to move it, drag with the right button to zoom, and double click to see the whole image again.
+- "Compare with original" shows the original picture to the left of the mouse, and the dots to its right. On a touch screen, drag to move the line between them.
 - "Crop region", in "More settings", places dots only in the part of the image that you drag over.
 - It ends when the image is full, or when it has placed the number of dots in "Samples". You can stop it and save the result at any time.
 

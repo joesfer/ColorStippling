@@ -54,6 +54,7 @@ const basisList = element<HTMLSelectElement>("basis");
 const previewColor = element<HTMLSelectElement>("previewColor");
 const dotSize = numberInput("dotSize");
 const spacing = numberInput("spacing");
+const compareCheckBox = element<HTMLInputElement>("compare");
 const cropCheckBox = element<HTMLInputElement>("crop");
 const goButton = element<HTMLButtonElement>("go");
 const savePngButton = element<HTMLButtonElement>("savePng");
@@ -67,6 +68,8 @@ let samples: Sample[] = [];
 let lastRequest: Request | null = null;
 let previewWindow = { ...WHOLE_IMAGE };
 let cropRegion: Region | null = null;
+/** Where the original picture ends and the dots start when comparing them, from 0 to 1 across the result */
+let comparePosition = 0.5;
 
 // ---------------------------------------------------------------- Stippling
 
@@ -265,13 +268,14 @@ dotSize.onchange = () => {
 previewColor.onchange = requestDrawing;
 new ResizeObserver(requestDrawing).observe(resultFrame);
 
-/** Show the dots, with the crop region over them */
+/** Show the dots, with the original picture and the crop region over them */
 function showResult(): void {
 	if (!resultImage) return;
 	resultCanvas.width = resultImage.width;
 	resultCanvas.height = resultImage.height;
 	resultCanvas.style.width = `${resultImage.width / devicePixelRatio}px`;
 	resultCanvas.getContext("2d")!.drawImage(resultImage, 0, 0);
+	if (compareCheckBox.checked) showOriginal();
 
 	if (cropRegion) {
 		const x = ((cropRegion.x - previewWindow.x) / previewWindow.width) * resultCanvas.width;
@@ -288,6 +292,31 @@ function showResult(): void {
 	}
 }
 
+/** Cover the result with the original picture, up to comparePosition */
+function showOriginal(): void {
+	const g = resultCanvas.getContext("2d")!;
+	const split = Math.round(comparePosition * resultCanvas.width);
+	const width = resultCanvas.width / previewWindow.width;
+	const height = resultCanvas.height / previewWindow.height;
+	const x = -previewWindow.x * width;
+	const y = -previewWindow.y * height;
+	g.save();
+	g.beginPath();
+	g.rect(0, 0, split, resultCanvas.height);
+	g.clip();
+	g.fillStyle = "white"; // behind transparent pictures
+	g.fillRect(x, y, width, height);
+	g.imageSmoothingQuality = "high";
+	g.drawImage(picture, x, y, width, height);
+	g.restore();
+
+	const line = devicePixelRatio;
+	g.fillStyle = "black";
+	g.fillRect(split - 1.5 * line, 0, 3 * line, resultCanvas.height);
+	g.fillStyle = "white";
+	g.fillRect(split - 0.5 * line, 0, line, resultCanvas.height);
+}
+
 /** The mouse position in the image, in the same coordinates as the samples */
 function imagePosition(event: PointerEvent): { x: number; y: number } {
 	const x = (event.offsetX / resultCanvas.clientWidth) * previewWindow.width + previewWindow.x;
@@ -295,12 +324,22 @@ function imagePosition(event: PointerEvent): { x: number; y: number } {
 	return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
 }
 
+function moveComparison(event: PointerEvent): void {
+	comparePosition = Math.max(0, Math.min(1, event.offsetX / resultCanvas.clientWidth));
+	showResult();
+}
+
 let cropStart = { x: 0, y: 0 };
 resultCanvas.onpointerdown = (event) => {
 	resultCanvas.setPointerCapture(event.pointerId);
 	if (cropCheckBox.checked) cropStart = imagePosition(event);
+	else if (compareCheckBox.checked) moveComparison(event);
 };
 resultCanvas.onpointermove = (event) => {
+	if (compareCheckBox.checked) {
+		moveComparison(event);
+		if (event.pointerType === "touch" && !cropCheckBox.checked) return; // fingers can't hover, so they drag it instead of the image
+	}
 	if (event.buttons === 0) return;
 	const dx = event.movementX / resultCanvas.clientWidth;
 	const dy = event.movementY / resultCanvas.clientHeight;
@@ -337,6 +376,10 @@ resultCanvas.oncontextmenu = (event) => event.preventDefault();
 resultCanvas.ondblclick = () => {
 	previewWindow = { ...WHOLE_IMAGE };
 	requestDrawing();
+};
+compareCheckBox.onchange = () => {
+	resultCanvas.classList.toggle("comparing", compareCheckBox.checked);
+	showResult();
 };
 cropCheckBox.onchange = () => {
 	resultCanvas.classList.toggle("cropping", cropCheckBox.checked);
